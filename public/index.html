@@ -853,7 +853,17 @@ function makePlan(goal, days, partly, extra){
       if(x.ok && Array.isArray(x.j.steps) && x.j.steps.length){
         draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit}; showErr("");
       }else if(x.j && x.j.error === "not_configured"){
-        showErr("The plan maker isn't connected yet. You can write your own daily step for now.");
+        showErr("The plan maker isn't connected yet: the ANTHROPIC_API_KEY secret hasn't been added in Cloudflare. You can write your own daily step for now.");
+      }else if(x.j && x.j.error === "unauthorized"){
+        showErr("Sign in to use the plan maker.");
+      }else if(x.j && x.j.error === "bad_key"){
+        showErr("Anthropic rejected the API key. Check that it was pasted whole into the ANTHROPIC_API_KEY secret.");
+      }else if(x.j && x.j.error === "no_credit"){
+        showErr("The Anthropic account is out of credit. Add credit in the Anthropic console.");
+      }else if(x.j && x.j.error === "rate_limited"){
+        showErr("Too many requests right now. Wait a minute and try again.");
+      }else if(x.j && x.j.error === "bad_model"){
+        showErr("The AI model name isn't recognized. Tell Claude and it will be fixed.");
       }else{
         showErr("Couldn't make a plan. Try again, or write your own daily step.");
       }

@@ -304,7 +304,14 @@ async function makePlan(request, env) {
       body: JSON.stringify({ model: MODEL, max_tokens: 4500, messages: [{ role: "user", content: prompt }] }),
     });
   } catch (e) { return json({ error: "upstream" }, 502); }
-  if (!res.ok) return json({ error: "upstream" }, 502);
+  if (!res.ok) {
+    let detail = ""; try { detail = JSON.stringify(await res.json()).toLowerCase(); } catch (e) {}
+    const kind = res.status === 401 ? "bad_key"
+      : /credit|billing|balance/.test(detail) ? "no_credit"
+      : res.status === 429 ? "rate_limited"
+      : res.status === 404 ? "bad_model" : "upstream";
+    return json({ error: kind, status: res.status }, 502);
+  }
 
   const data = await res.json();
   const text = (data.content || []).map((b) => b.text || "").join("");
