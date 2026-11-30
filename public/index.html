@@ -743,6 +743,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     <h2>Previews</h2>
     <div class="pvlist">
       <button type="button" class="pvrow" data-pv="earn"><span>Earn-back</span><em>Preview</em></button>
+      <button type="button" class="pvrow" data-pv="device"><span>Connect a device</span><em>Coming soon</em></button>
     </div>
     <h2>Appearance</h2>
     <div class="authtabs" id="themeseg" role="tablist" aria-label="Appearance">
@@ -2055,8 +2056,15 @@ function renderEarn(){
       '<p class="pvfine">Scheduled days are each day a Location goal of yours is active this month, counted through today (today counts once you check in).</p></div>' +
     '<p class="pvnote">Preview: no money is charged. There is no billing, subscription or payment on this screen.</p>';
 }
+function renderDevices(){
+  $("pvbody").innerHTML = '<h1>Connect a device</h1><p class="pvnote">Preview: nothing can be connected yet.</p>' +
+    '<p class="sub">One day a wearable could back up your check-ins, like a workout that shows you really showed up. These are not connected, and Anchor does not show any health data.</p>' +
+    ["Oura","WHOOP","Garmin","Fitbit"].map(function(n){ return '<div class="dev"><span>'+n+'</span><em>Coming soon</em></div>'; }).join("") +
+    '<p class="pvfine">No account is linked and no data is read, stored or shown.</p>';
+}
 function openPreview(kind){
   if(kind === "earn") renderEarn();
+  if(kind === "device") renderDevices();
   $("pvpanel").classList.remove("hidden");
 }
 $("pvback").addEventListener("click", function(){ $("pvpanel").classList.add("hidden"); });
