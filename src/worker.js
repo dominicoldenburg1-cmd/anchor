@@ -218,6 +218,14 @@ async function friendsRoute(path, request, env) {
   if (!me) return json({ error: "unauthorized" }, 401);
   if (path === "/api/friends") return json(await listFriends(env, me));
 
+  if (path === "/api/friends/lookup") {
+    // Name and photo only, so a scanned code can be confirmed before a request is sent.
+    const uname = cleanUsername(new URL(request.url).searchParams.get("username"));
+    const t = uname ? await env.DB.prepare("SELECT username, name, pic FROM users WHERE username = ?").bind(uname).first() : null;
+    if (!t) return json({ error: "not_found", message: "No one has that username." }, 404);
+    return json({ username: t.username, name: t.name || "", pic: t.pic || "" });
+  }
+
   if (path === "/api/friends/feed") {
     const res = await env.DB.prepare(
       "SELECT u.username AS username, u.name AS name, u.pic AS pic, s.json AS json " +
@@ -495,7 +503,7 @@ export default {
       const accountRoutes = {
         "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/state": "PUT", "/api/profile": "PUT",
         "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST", "/api/crews/habit/add": "POST", "/api/crews/habit/remove": "POST",
-        "/api/friends": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
+        "/api/friends": "GET", "/api/friends/lookup": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
       };
       if (accountRoutes[path]) {
         if (!env.DB) return json({ error: "not_configured" }, 501);

@@ -246,6 +246,15 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.qrrow{display:flex;gap:8px;margin:0 0 8px}
+.qb{flex:1;padding:12px 8px}
+.qrbox{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.qrbox canvas{width:min(78vw,300px);height:auto;background:#fff;border-radius:16px;padding:10px;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+.qrbox h1{margin:4px 0 0}
+.qrbox .fav{width:72px;height:72px;font-size:28px}
+.scanwrap{position:relative;width:100%;max-width:360px;aspect-ratio:1;border-radius:20px;overflow:hidden;background:#0F1720;margin:0 auto}
+.scanwrap video{width:100%;height:100%;object-fit:cover}
+.scanwrap::after{content:"";position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:16px;pointer-events:none}
 .pvlist{background:var(--card);border-radius:14px;padding:0 14px}
 .pvrow{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;color:var(--ink);font:500 15px var(--body);padding:14px 0;cursor:pointer;text-align:left}
 .pvrow+.pvrow{border-top:1px solid var(--line)}
@@ -711,6 +720,11 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     <div class="wr-slide" id="wrslide"></div>
   </div>
 
+  <div class="acctpanel hidden" id="qrpanel" style="z-index:35" role="dialog" aria-modal="true" aria-label="QR code">
+    <button type="button" class="ap-back" id="qrback">&larr; Back</button>
+    <div id="qrbody"></div>
+  </div>
+
   <div class="acctpanel hidden" id="pvpanel" style="z-index:30" role="dialog" aria-modal="true" aria-label="Preview">
     <button type="button" class="ap-back" id="pvback">&larr; Back</button>
     <div id="pvbody"></div>
@@ -747,6 +761,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
         <input class="field" id="friendname" type="text" maxlength="21" placeholder="Friend's username" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Friend's username">
         <button type="submit" class="fbtn big">Add</button>
       </form>
+      <div class="qrrow"><button type="button" class="fbtn alt qb" id="myqr">My QR code</button><button type="button" class="fbtn alt qb" id="scanqr">Scan a QR code</button></div>
       <p class="fmsg hidden" id="friendmsg" role="status"></p>
       <div id="friendlists"></div>
     </div>
@@ -1192,7 +1207,7 @@ function openAccount(){
   renderAccount(); friendMsg(""); renderFriends(); loadFriends();
   $("acctpanel").classList.remove("hidden");
 }
-function closeAccount(){ $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
+function closeAccount(){ closeQr(); $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
 function processPhoto(file, cb){
   var url = URL.createObjectURL(file), img = new Image();
   img.onload = function(){
@@ -2125,6 +2140,100 @@ $("crewbox").addEventListener("click", function(e){
 });
 $("managefriends").addEventListener("click", openAccount);
 
+/* QR codes for adding friends. The code holds a link with your username only. */
+var PENDING_FRIEND = null, scanStream = null, scanTimer = null;
+(function(){
+  try{
+    var u = new URL(location.href), f = u.searchParams.get("friend");
+    if(f && /^[A-Za-z0-9_]{3,20}$/.test(f)){ PENDING_FRIEND = f.toLowerCase(); u.searchParams.delete("friend"); history.replaceState(null, "", u.pathname + (u.search || "") + u.hash); }
+  }catch(e){}
+})();
+function loadScript(src){
+  return new Promise(function(res, rej){
+    var s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = function(){ rej(new Error("load")); };
+    document.head.appendChild(s);
+  });
+}
+function stopScan(){
+  clearTimeout(scanTimer); scanTimer = null;
+  if(scanStream){ scanStream.getTracks().forEach(function(t){ t.stop(); }); scanStream = null; }
+}
+function closeQr(){ stopScan(); $("qrpanel").classList.add("hidden"); }
+function openQrPanel(html){ $("qrbody").innerHTML = html; $("qrpanel").classList.remove("hidden"); }
+function showMyQr(){
+  if(!USER) return;
+  var pr = S.profile || {};
+  openQrPanel('<div class="qrbox"><span class="fav">'+friendAvatar({name:pr.name, username:USER, pic:pr.pic})+'</span><h1>'+esc(pr.name || USER)+'</h1><p class="sub" style="margin:0">@'+esc(USER)+'</p><canvas id="qrcv" aria-label="Your friend QR code"></canvas><p class="sub" style="margin:0">Ask a friend to open Anchor, tap Scan a QR code, and point their phone here. Or they can scan it with the Camera app.</p></div>');
+  loadScript("vendor/qrcode.js").then(function(){
+    var q = qrcode(0, "M"); q.addData(location.origin + "/?friend=" + USER); q.make();
+    var n = q.getModuleCount(), s = 10, pad = 4 * s, size = n * s + pad * 2, cv = $("qrcv");
+    cv.width = size; cv.height = size;
+    var c = cv.getContext("2d"); c.fillStyle = "#fff"; c.fillRect(0, 0, size, size); c.fillStyle = "#000";
+    for(var r = 0; r < n; r++) for(var k = 0; k < n; k++) if(q.isDark(r, k)) c.fillRect(pad + k * s, pad + r * s, s, s);
+  }).catch(function(){ $("qrbody").insertAdjacentHTML("beforeend", '<p class="errtxt">Couldn\'t make the code. Check your connection and try again.</p>'); });
+}
+function friendFromScan(text){
+  var t = String(text || "").trim();
+  try{ var f = new URL(t).searchParams.get("friend"); if(f && /^[A-Za-z0-9_]{3,20}$/.test(f)) return f.toLowerCase(); }catch(e){}
+  return /^@?[A-Za-z0-9_]{3,20}$/.test(t) ? t.replace(/^@/, "").toLowerCase() : null;
+}
+function showFriendConfirm(username){
+  if(!USER){ PENDING_FRIEND = username; return; }
+  if(username === USER){ openQrPanel('<h1>That\'s you</h1><p class="sub">This is your own code. Ask a friend to scan it.</p><button type="button" class="cbtn" id="qrdone">Done</button>'); return; }
+  openQrPanel('<p class="sub">Looking up @'+esc(username)+'...</p>');
+  fetch("/api/friends/lookup?username=" + encodeURIComponent(username)).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); }).then(function(x){
+    if(!x.ok){ openQrPanel('<h1>Not found</h1><p class="sub">'+esc(x.j.message || "That code didn't match anyone.")+'</p><button type="button" class="cbtn" id="qrdone">Done</button>'); return; }
+    openQrPanel('<div class="qrbox"><span class="fav">'+friendAvatar(x.j)+'</span><h1>'+esc(x.j.name || x.j.username)+'</h1><p class="sub" style="margin:0">@'+esc(x.j.username)+'</p><p class="sub">Add them as a friend?</p><button type="button" class="cbtn" id="qradd" data-u="'+esc(x.j.username)+'">Add friend</button><button type="button" class="linkbtn" id="qrdone">Not now</button><p class="fmsg" id="qrmsg" role="status"></p></div>');
+  }).catch(function(){ openQrPanel('<h1>No connection</h1><p class="sub">Couldn\'t reach the server. Try again.</p><button type="button" class="cbtn" id="qrdone">Done</button>'); });
+}
+function startScan(){
+  if(!USER) return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    openQrPanel('<h1>Can\'t scan here</h1><p class="sub">This browser can\'t use the camera. Open your phone\'s Camera app and point it at your friend\'s code, or add them by username.</p><button type="button" class="cbtn" id="qrdone">Done</button>'); return;
+  }
+  openQrPanel('<h1>Scan a code</h1><div class="scanwrap"><video id="scanvid" playsinline muted autoplay></video></div><p class="sub" id="scanmsg" style="text-align:center">Point your camera at a friend\'s Anchor QR code.</p><canvas id="scancv" class="hidden"></canvas>');
+  loadScript("vendor/jsQR.js").then(function(){
+    return navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}}, audio:false});
+  }).then(function(stream){
+    if($("qrpanel").classList.contains("hidden") || !$("scanvid")){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    scanStream = stream; var v = $("scanvid"); v.srcObject = stream; v.play().catch(function(){});
+    var cv = $("scancv"), ctx = cv.getContext("2d", {willReadFrequently:true});
+    (function tick(){
+      if(!scanStream) return;
+      if(v.readyState >= 2 && v.videoWidth){
+        var sc = Math.min(1, 640 / v.videoWidth); cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+        ctx.drawImage(v, 0, 0, cv.width, cv.height);
+        var res = jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height, {inversionAttempts:"attemptBoth"});
+        if(res && res.data){
+          var u = friendFromScan(res.data);
+          if(u){ stopScan(); showFriendConfirm(u); return; }
+          if($("scanmsg")) $("scanmsg").textContent = "That's not an Anchor friend code. Try another.";
+        }
+      }
+      scanTimer = setTimeout(tick, 150);
+    })();
+  }).catch(function(err){
+    var denied = err && (err.name === "NotAllowedError" || err.name === "SecurityError");
+    openQrPanel('<h1>Camera unavailable</h1><p class="sub">' + (denied ? "Camera access is blocked. To allow it, open iPhone Settings, find Safari (or Anchor), and turn Camera on. You can also open your Camera app and point it at the code, or add your friend by username." : "Couldn't start the camera. You can open your Camera app and point it at the code, or add your friend by username.") + '</p><button type="button" class="cbtn" id="qrdone">Done</button>');
+  });
+}
+$("myqr").addEventListener("click", showMyQr);
+$("scanqr").addEventListener("click", startScan);
+$("qrback").addEventListener("click", closeQr);
+$("qrbody").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  if(b.id === "qrdone"){ closeQr(); return; }
+  if(b.id === "qradd"){
+    b.disabled = true;
+    fetch("/api/friends/add", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({username:b.dataset.u})})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); })
+      .then(function(x){
+        $("qrmsg").className = "fmsg " + (x.ok ? "ok" : "err"); $("qrmsg").textContent = x.j.message || (x.ok ? "Done." : "Couldn't add them.");
+        if(x.ok){ b.classList.add("hidden"); $("qrdone").textContent = "Done"; loadFriends(); } else b.disabled = false;
+      }).catch(function(){ b.disabled = false; $("qrmsg").className = "fmsg err"; $("qrmsg").textContent = "Couldn't reach the server. Try again."; });
+  }
+});
+
 /* Previews (mock-ups: nothing here charges money or connects a service) */
 function earnReport(){
   var t = dayNum(today()), d = new Date(), ms = dayNum(ymd(new Date(d.getFullYear(), d.getMonth(), 1)));
@@ -2199,6 +2308,7 @@ function enterAccount(username, serverState, created, srvName, srvPic){
   var need = (!srvName && S.profile.name) || (!goodPic(srvPic) && goodPic(S.profile.pic));
   hideAuth(); setTab("today");
   if(need) pushProfile(true);
+  if(PENDING_FRIEND){ var pf = PENDING_FRIEND; PENDING_FRIEND = null; setTimeout(function(){ showFriendConfirm(pf); }, 400); }
 }
 var profT = null;
 function pushProfile(now){
