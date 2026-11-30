@@ -274,6 +274,8 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .jrow .fav{width:30px;height:30px;font-size:12px}
 .jrow .jn{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
 .jrow .jstat{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.linkrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.jrow .linkbtn{font-size:12px}
 .crewchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .crewchips button{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px var(--body);padding:9px 14px;border-radius:99px;cursor:pointer}
 .crewchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -941,11 +943,11 @@ function checkInHere(gid){
     LOCMSG[gid] = {t:"Verified at " + g.proof.name + ".", k:"ok"}; render();
   }).catch(function(err){ LOCMSG[gid] = {t:geoErr(err), k:"err"}; renderToday(); });
 }
-var wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null};
+var wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null, link:null};
 function wizSteps(){ return manual ? ["goal","step","partly","proof"] : ["goal","kind","why","level","days","partly","proof"]; }
 var GOAL_DAYS = [7,14,21,30,60,90], HABIT_DAYS = [7,14,21,30];
 function resetWiz(){
-  wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null}; planDays = 7; manual = false;
+  wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null, link:null}; planDays = 7; manual = false;
   ["newgoal","newwhy","newstep","newpartly","spotname"].forEach(function(id){ $(id).value = ""; });
   showErr("");
 }
@@ -1012,7 +1014,7 @@ function makePlan(goal, days, partly, extra){
     .then(function(x){
       planning = false;
       if(x.ok && Array.isArray(x.j.steps) && x.j.steps.length){
-        draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit, proof:extra.proof || null}; showErr("");
+        draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit, proof:extra.proof || null, link:extra.link || null}; showErr("");
       }else if(x.j && x.j.error === "not_configured"){
         showErr("The plan maker isn't connected yet: the ANTHROPIC_API_KEY secret hasn't been added in Cloudflare. You can write your own daily step for now.");
       }else if(x.j && x.j.error === "unauthorized"){
@@ -1279,11 +1281,12 @@ $("form").addEventListener("submit", function(e){
     var ng = {id:uid(), goal:g, step:$("newstep").value.trim()};
     var pt = $("newpartly").value.trim(); if(pt) ng.partly = pt;
     var pf = proofObj(); if(pf) ng.proof = pf;
+    if(wiz.link) ng.links = [wiz.link];
     S.goals.push(ng);
     resetWiz(); adding = false; render();
     openVideo(ng.id, "rec");
   }else{
-    makePlan(g, planDays, $("newpartly").value.trim(), {why:$("newwhy").value.trim(), level:wiz.level, minutes:wiz.minutes, habit:wiz.kind === "habit", proof:proofObj()});
+    makePlan(g, planDays, $("newpartly").value.trim(), {why:$("newwhy").value.trim(), level:wiz.level, minutes:wiz.minutes, habit:wiz.kind === "habit", proof:proofObj(), link:wiz.link});
   }
 });
 $("wback").addEventListener("click", function(){ if(wiz.i > 0){ wiz.i--; showErr(""); renderForm(); } });
@@ -1318,6 +1321,7 @@ $("draft").addEventListener("click", function(e){
     var ng2 = {id:uid(), goal:draft.goal, plan:steps, start:today()};
     if(draft.habit) ng2.habit = true;
     if(draft.proof) ng2.proof = draft.proof;
+    if(draft.link) ng2.links = [draft.link];
     if(draft.partly && draft.partly.trim()) ng2.partly = draft.partly.trim();
     S.goals.push(ng2);
     draft = null; resetWiz(); adding = false; render();
@@ -1948,51 +1952,54 @@ function crewForms(first){
     '<button type="submit" class="cbtn">Make crew</button></form>' +
     '<form class="crewform" id="crewjoin"><h3>Join with a code</h3><div class="row"><input id="crewcode" type="text" maxlength="6" placeholder="6-character code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit" class="cbtn">Join</button></div></form>';
 }
-function normHabit(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
-function jointHabits(v){
-  var M = v.members.length, by = {};
-  v.members.forEach(function(m){
-    var seen = {};
-    m.goals.forEach(function(g){
-      var k = normHabit(g.goal); if(!k || seen[k]) return; seen[k] = 1;
-      (by[k] = by[k] || {name:g.goal, who:[]}).who.push({m:m, g:g});
-    });
+function linkedGoal(g, crewId, hid){ return (g.links || []).some(function(l){ return l.c === crewId && l.h === hid; }); }
+var LINKOPEN = null;
+function mirrorMe(){   // show my own link changes right away, before the server copy refreshes
+  if(!CREWVIEW) return;
+  CREWVIEW.members.forEach(function(m){
+    if(m.username !== CREWVIEW.me) return;
+    m.goals = S.goals.map(function(g){ return {id:g.id, goal:g.goal, spot:g.proof && g.proof.type === "location" ? g.proof.name : "", start:g.start || "", len:g.plan ? g.plan.length : 0, habit:!!g.habit, links:g.links || []}; });
+    m.log = S.log.map(function(e){ return {gid:e.gid, answer:e.answer, ts:e.ts, v:e.v ? 1 : 0}; });
   });
-  var t = dayNum(today());
-  function done(entry, n){
-    var last = null, ver = false;
-    entry.m.log.forEach(function(e){ if(e.gid === entry.g.id && dayNum(ymd(new Date(e.ts))) === n){ last = e; if(e.v) ver = true; } });
-    return {ok:!!(last && counts(last.answer)), has:!!last, ver:ver};
-  }
-  function streakOf(entry){
-    var n = t; if(!done(entry, n).ok) n--;
-    var c = 0; while(c < 45 && done(entry, n).ok){ c++; n--; } return c;
-  }
-  return Object.keys(by).map(function(k){ return by[k]; }).filter(function(x){ return x.who.length >= 2; }).map(function(x){
-    var rows = x.who.map(function(e){ var d = done(e, t); return {m:e.m, today:d, streak:streakOf(e)}; });
-    var n = t; var allToday = rows.every(function(r){ return r.today.ok; });
-    if(!allToday) n--;
-    var cs = 0;
-    while(cs < 45){ var all = x.who.every(function(e){ return done(e, n).ok; }); if(!all) break; cs++; n--; }
-    return {name:x.name, rows:rows, all:x.who.length === M, count:x.who.length, crewStreak:cs, doneToday:rows.filter(function(r){ return r.today.ok; }).length};
-  }).sort(function(a,b){ return (b.all - a.all) || b.count - a.count || b.crewStreak - a.crewStreak; });
 }
 function jointHtml(v){
-  if(v.members.length < 2) return '<div class="empty">Invite someone with your code. Habits you all share show up here.</div>';
-  var all = jointHabits(v).filter(function(j){ return j.all; });
-  if(!all.length){
-    var some = jointHabits(v);
-    return '<div class="empty">No habit is shared by everyone yet. Give a goal the same name as the rest of your crew, like "Gym", and it shows up here.</div>' +
-      (some.length ? '<p class="cap" style="margin:8px 2px">Shared by some of you:</p>' + some.slice(0, 3).map(function(j){ return '<div class="lb"><div class="who"><b>'+esc(j.name)+'</b><small>'+j.count+' of '+v.members.length+' people</small></div></div>'; }).join("") : '');
+  var cid = v.crew.id, t = dayNum(today()), habits = v.habits || [];
+  var form = '<form class="crewform" id="habitform"><div class="row"><input id="habitname" type="text" maxlength="40" placeholder="Add a crew habit, like Gym" autocomplete="off"><button type="submit" class="cbtn">Add</button></div></form>';
+  if(!habits.length) return '<div class="empty">No crew habits yet. Add one, like "Gym". Then everyone links one of their own goals to it.</div>' + form;
+  function done(m, g, n){
+    var last = null, ver = false;
+    m.log.forEach(function(e){ if(e.gid === g.id && dayNum(ymd(new Date(e.ts))) === n){ last = e; if(e.v) ver = true; } });
+    return {ok:!!(last && counts(last.answer)), ver:ver};
   }
-  return all.map(function(j){
-    return '<div class="jh"><div class="jhead"><b>'+esc(j.name)+'</b><span>'+j.doneToday+' of '+j.rows.length+' today</span></div>' +
-      '<p class="jstreak">'+(j.crewStreak ? '<b>'+j.crewStreak+(j.crewStreak === 1 ? " day" : " days")+'</b> in a row with everyone showing up' : 'No crew streak yet. Everyone showing up on the same day starts one.')+'</p>' +
-      j.rows.map(function(r){
+  function streakOf(m, g){ var n = t; if(!done(m, g, n).ok) n--; var c = 0; while(c < 45 && done(m, g, n).ok){ c++; n--; } return c; }
+  var cards = habits.map(function(hb){
+    var rows = v.members.map(function(m){
+      var g = m.goals.filter(function(x){ return linkedGoal(x, cid, hb.id); })[0];
+      return {m:m, g:g, today:g ? done(m, g, t) : null, streak:g ? streakOf(m, g) : 0};
+    });
+    var linked = rows.filter(function(r){ return r.g; }), waiting = rows.filter(function(r){ return !r.g; });
+    var n = t; if(!linked.length || !linked.every(function(r){ return r.today.ok; })) n--;
+    var cs = 0;
+    while(waiting.length === 0 && linked.length > 1 && cs < 45 && linked.every(function(r){ return done(r.m, r.g, n).ok; })){ cs++; n--; }
+    var meRow = rows.filter(function(r){ return r.m.username === v.me; })[0];
+    var info = waiting.length ? 'Waiting on ' + waiting.map(function(r){ return esc(r.m.name || r.m.username); }).join(", ") + ' to link a goal.'
+      : (cs ? '<b>'+cs+(cs === 1 ? " day" : " days")+'</b> in a row with everyone showing up' : 'No crew streak yet. Everyone showing up on the same day starts one.');
+    var mine = '';
+    if(meRow && !meRow.g){
+      if(LINKOPEN === hb.id){
+        var opts = S.goals.map(function(g){ return '<button type="button" class="cbtn alt" data-hlink="'+hb.id+'" data-gid="'+esc(g.id)+'">'+esc(g.goal)+'</button>'; }).join("");
+        mine = '<div class="linkrow">' + (opts || '<span class="cap">You have no goals yet.</span>') + '<button type="button" class="cbtn alt" data-hnew="'+hb.id+'">+ New goal for this</button><button type="button" class="linkbtn" data-hlinkcancel="1">Cancel</button></div>';
+      }else mine = '<div class="linkrow"><button type="button" class="cbtn" data-hopen="'+hb.id+'">Link my goal</button></div>';
+    }
+    return '<div class="jh"><div class="jhead"><b>'+esc(hb.name)+'</b><span>'+linked.filter(function(r){ return r.today.ok; }).length+' of '+rows.length+' today</span></div><p class="jstreak">'+info+'</p>' +
+      rows.map(function(r){
         var me = r.m.username === v.me;
-        return '<div class="jrow"><span class="fav">'+friendAvatar(r.m)+'</span><span class="jn">'+esc(r.m.name || r.m.username)+(me ? " (you)" : "")+'</span><span class="jstat">'+(r.streak ? r.streak + (r.streak >= 45 ? "+" : "") + "d" : "")+'</span><i class="hd '+(r.today.ok ? "Yes" : "")+(r.today.ver ? " vf" : "")+'" aria-label="'+(r.today.ok ? "showed up today" : "not yet today")+'"></i></div>';
-      }).join("") + '</div>';
+        return '<div class="jrow"><span class="fav">'+friendAvatar(r.m)+'</span><span class="jn">'+esc(r.m.name || r.m.username)+(me ? " (you)" : "")+'</span>' +
+          (r.g ? '<span class="jstat">'+(r.streak ? r.streak + (r.streak >= 45 ? "+" : "") + "d" : "")+'</span><i class="hd '+(r.today.ok ? "Yes" : "")+(r.today.ver ? " vf" : "")+'" aria-label="'+(r.today.ok ? "showed up today" : "not yet today")+'"></i>' + (me ? '<button type="button" class="linkbtn" data-hunlink="'+hb.id+'">Unlink</button>' : '')
+            : '<span class="jstat">not linked</span>') + '</div>';
+      }).join("") + mine + (hb.mine ? '<p class="cap" style="margin:8px 0 0"><button type="button" class="linkbtn" data-hremove="'+hb.id+'">Remove this habit</button></p>' : '') + '</div>';
   }).join("");
+  return cards + form;
 }
 function crewActivity(v){
   var since = Date.now() - 7 * 86400000, items = {}, mine = v.me;
@@ -2052,6 +2059,16 @@ $("crewbox").addEventListener("submit", function(e){
       if(!x.ok){ crewMsg(x.j.message || "Couldn't make a crew. Try again.", "err"); renderCrews(); return; }
       crewMsg(x.j.message, "ok"); CREWFORM = false; CREWSEL = x.j.id; CREWVIEW = null; CREWS = null; try{ localStorage.setItem("anchor-crew", x.j.id); }catch(e){} loadCrews();
     }).catch(function(){ crewMsg("Couldn't reach the server. Try again.", "err"); renderCrews(); });
+  }else if(e.target.id === "habitform"){
+    var hn = $("habitname").value.trim(); if(!hn) return;
+    crewPost("habit/add", {id:CREWSEL, name:hn}).then(function(x){
+      if(!x.ok){ crewMsg(x.j.message || "Couldn't add that habit.", "err"); renderCrews(); return; }
+      crewMsg(x.j.message, x.j.message.indexOf("already") >= 0 ? "" : "ok");
+      var norm = function(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); };
+      var g = S.goals.filter(function(q){ return norm(q.goal) === norm(hn); })[0];
+      if(g && x.j.id && !(g.links || []).some(function(l){ return l.c === CREWSEL && l.h === x.j.id; })){ g.links = (g.links || []).concat([{c:CREWSEL, h:x.j.id}]); render(); mirrorMe(); pushState(true); crewMsg("Habit added, and your goal \"" + g.goal + "\" is linked to it.", "ok"); }
+      setTimeout(function(){ loadCrewView(CREWSEL); }, g ? 400 : 0);
+    }).catch(function(){ crewMsg("Couldn't reach the server. Try again.", "err"); renderCrews(); });
   }else if(e.target.id === "crewjoin"){
     var c = $("crewcode").value.trim(); if(!c){ crewMsg("Enter the 6-character code.", "err"); renderCrews(); return; }
     crewPost("join", {code:c}).then(function(x){
@@ -2071,6 +2088,24 @@ $("crewbox").addEventListener("click", function(e){
       renderCrews();
     }).catch(function(){ renderCrews(); });
     return;
+  }
+  if(b.dataset.hopen){ LINKOPEN = +b.dataset.hopen; renderCrews(); return; }
+  if(b.dataset.hlinkcancel){ LINKOPEN = null; renderCrews(); return; }
+  if(b.dataset.hlink){
+    var g = S.goals.filter(function(x){ return x.id === b.dataset.gid; })[0];
+    if(g){ g.links = (g.links || []).filter(function(l){ return !(l.c === CREWSEL && l.h === +b.dataset.hlink); }).concat([{c:CREWSEL, h:+b.dataset.hlink}]); }
+    LINKOPEN = null; render(); mirrorMe(); renderCrews(); pushState(true); setTimeout(function(){ loadCrewView(CREWSEL); }, 400); return;
+  }
+  if(b.dataset.hunlink){
+    S.goals.forEach(function(g){ g.links = (g.links || []).filter(function(l){ return !(l.c === CREWSEL && l.h === +b.dataset.hunlink); }); });
+    render(); mirrorMe(); renderCrews(); pushState(true); setTimeout(function(){ loadCrewView(CREWSEL); }, 400); return;
+  }
+  if(b.dataset.hnew){
+    var hb = CREWVIEW && (CREWVIEW.habits || []).filter(function(x){ return x.id === +b.dataset.hnew; })[0]; if(!hb) return;
+    LINKOPEN = null; closeAccount(); setTab("goals"); resetWiz(); wiz.link = {c:CREWSEL, h:hb.id}; adding = true; render(); $("newgoal").value = hb.name; $("newgoal").focus(); return;
+  }
+  if(b.dataset.hremove){
+    crewPost("habit/remove", {id:CREWSEL, habit:+b.dataset.hremove}).then(function(){ loadCrewView(CREWSEL); }).catch(function(){}); return;
   }
   var act = b.dataset.crewact; if(!act) return;
   var cur = (CREWS || []).filter(function(c){ return c.id === CREWSEL; })[0]; if(!cur) return;

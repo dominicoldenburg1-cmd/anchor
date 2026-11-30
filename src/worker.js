@@ -47,6 +47,7 @@ function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS states (user_id INTEGER PRIMARY KEY, json TEXT NOT NULL, updated INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crews (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT UNIQUE NOT NULL, spot TEXT, owner INTEGER NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crew_members (crew_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined INTEGER NOT NULL, PRIMARY KEY (crew_id, user_id))"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS crew_habits (id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id INTEGER NOT NULL, name TEXT NOT NULL, created_by INTEGER NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS cheers (crew_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, ts INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (crew_id, from_user, to_user, ts))"),
     ]).then(async () => {
       // Older databases were created without these columns; adding them again is harmless.
@@ -171,6 +172,7 @@ function shareState(text, sinceMs) {
         start: typeof g.start === "string" ? g.start.slice(0, 10) : "",
         len: Array.isArray(g.plan) ? g.plan.length : 0,
         habit: g.habit === true,
+        links: (Array.isArray(g.links) ? g.links : []).slice(0, 10).map((l) => ({ c: Number(l && l.c), h: Number(l && l.h) })).filter((l) => Number.isFinite(l.c) && Number.isFinite(l.h)),
       }));
       log = (Array.isArray(s.log) ? s.log : []).slice(-3000)
         .map((e) => ({ gid: String(e.gid), answer: e.answer, ts: Number(e.ts) || 0, v: e.v ? 1 : 0 }))
@@ -277,7 +279,7 @@ async function friendsRoute(path, request, env) {
 
 /* ---------- crews ---------- */
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const MAX_CREWS = 5, MAX_MEMBERS = 12, CREW_DAYS = 45;
+const MAX_CREWS = 5, MAX_MEMBERS = 12, CREW_DAYS = 45, MAX_HABITS = 6;
 function newCode() {
   const b = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(b).map((x) => CODE_CHARS[x % CODE_CHARS.length]).join("");
@@ -315,7 +317,10 @@ async function crewsRoute(path, request, env) {
       "SELECT fu.username AS from_name, tu.username AS to_name, c.ts AS ts FROM cheers c " +
       "JOIN users fu ON fu.id = c.from_user JOIN users tu ON tu.id = c.to_user WHERE c.crew_id = ? AND c.ts >= ?"
     ).bind(id, since).all();
+    const hb = await env.DB.prepare("SELECT id, name, created_by FROM crew_habits WHERE crew_id = ? ORDER BY created").bind(id).all();
+    const owner = await env.DB.prepare("SELECT owner FROM crews WHERE id = ?").bind(id).first();
     return json({
+      habits: (hb.results || []).map((r) => ({ id: Number(r.id), name: r.name, mine: Number(r.created_by) === Number(me.id) || (owner && Number(owner.owner) === Number(me.id)) })),
       crew: { id: Number(crew.id), name: crew.name, code: crew.code, spot: crew.spot || "" },
       me: me.username, members,
       cheers: (ch.results || []).map((r) => ({ from: r.from_name, to: r.to_name, ts: Number(r.ts) })),
@@ -363,10 +368,35 @@ async function crewsRoute(path, request, env) {
     const left = await env.DB.prepare("SELECT user_id FROM crew_members WHERE crew_id = ? ORDER BY joined LIMIT 1").bind(id).first();
     if (!left) {
       await env.DB.prepare("DELETE FROM crews WHERE id = ?").bind(id).run();
+      await env.DB.prepare("DELETE FROM crew_habits WHERE crew_id = ?").bind(id).run();
       await env.DB.prepare("DELETE FROM cheers WHERE crew_id = ?").bind(id).run();
     } else {
       await env.DB.prepare("UPDATE crews SET owner = ? WHERE id = ? AND owner = ?").bind(left.user_id, id, me.id).run();
     }
+    return json({ ok: true });
+  }
+
+  if (path === "/api/crews/habit/add") {
+    const id = Number(b.id), name = String(b.name || "").trim().slice(0, 40);
+    if (!Number.isInteger(id) || !(await isMember(env, id, me.id))) return json({ error: "not_found", message: "You're not in that crew." }, 404);
+    if (!name) return json({ error: "bad_request", message: "Name the habit, like Gym or Read 20 pages." }, 400);
+    const have = await env.DB.prepare("SELECT id, name FROM crew_habits WHERE crew_id = ?").bind(id).all();
+    const list = have.results || [];
+    const dupe = list.find((r) => String(r.name).toLowerCase() === name.toLowerCase());
+    if (dupe) return json({ id: Number(dupe.id), name: dupe.name, message: "Your crew already has that habit." });
+    if (list.length >= MAX_HABITS) return json({ error: "limit", message: "A crew can have " + MAX_HABITS + " habits. Remove one to add another." }, 400);
+    const r = await env.DB.prepare("INSERT INTO crew_habits (crew_id, name, created_by, created) VALUES (?, ?, ?, ?)").bind(id, name, me.id, Date.now()).run();
+    return json({ id: Number(r.meta && r.meta.last_row_id), name, message: "Habit added. Everyone can link a goal to it." });
+  }
+
+  if (path === "/api/crews/habit/remove") {
+    const id = Number(b.id), hid = Number(b.habit);
+    if (!Number.isInteger(id) || !Number.isInteger(hid) || !(await isMember(env, id, me.id))) return json({ error: "not_found" }, 404);
+    const hbt = await env.DB.prepare("SELECT created_by FROM crew_habits WHERE id = ? AND crew_id = ?").bind(hid, id).first();
+    const owner = await env.DB.prepare("SELECT owner FROM crews WHERE id = ?").bind(id).first();
+    if (!hbt) return json({ ok: true });
+    if (Number(hbt.created_by) !== Number(me.id) && !(owner && Number(owner.owner) === Number(me.id))) return json({ error: "forbidden", message: "Only the person who added a habit, or the crew owner, can remove it." }, 403);
+    await env.DB.prepare("DELETE FROM crew_habits WHERE id = ? AND crew_id = ?").bind(hid, id).run();
     return json({ ok: true });
   }
 
@@ -464,7 +494,7 @@ export default {
 
       const accountRoutes = {
         "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/state": "PUT", "/api/profile": "PUT",
-        "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST",
+        "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST", "/api/crews/habit/add": "POST", "/api/crews/habit/remove": "POST",
         "/api/friends": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
       };
       if (accountRoutes[path]) {
