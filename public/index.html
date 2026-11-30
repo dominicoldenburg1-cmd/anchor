@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Anchor</title>
+<meta name="description" content="Prove you showed up, with people who notice.">
 <meta name="theme-color" content="#EEF1F5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -245,6 +246,14 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.whybtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:14px;padding:12px 14px;cursor:pointer;background:var(--accent-soft);color:var(--ink)}
+.whybtn.empty{background:none;border:1.5px dashed var(--line)}
+.whybtn .play{flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
+.whybtn.empty .play{background:var(--chip);color:var(--no)}
+.whybtn .play svg{width:22px;height:22px;fill:currentColor}
+.whybtn .wtxt{display:flex;flex-direction:column;gap:1px;min-width:0}
+.whybtn b{font:700 15px var(--body)}
+.whybtn small{font-size:12px;color:var(--muted)}
 .vlink{display:block;margin-top:8px;text-align:left}
 /* Video recorder */
 .vid{position:absolute;inset:0;z-index:30;background:#0F1720;color:#fff;display:flex;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);overflow-y:auto}
@@ -311,6 +320,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 /* Sign in */
 .auth{position:absolute;inset:0;z-index:40;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px);overflow-y:auto}
 .auth-in{width:100%}
+.tagline{font:700 22px var(--display);line-height:1.2;margin:2px 0 8px;color:var(--ink)}
 .authtabs{display:flex;background:var(--seg);border-radius:12px;padding:3px;gap:3px;margin-bottom:14px}
 .authtabs button{flex:1;border:0;background:transparent;font:500 14px var(--body);color:var(--muted);padding:9px 0;border-radius:10px;cursor:pointer}
 .authtabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -430,14 +440,14 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
   <button type="button" class="avatarbtn" id="avatarbtn" aria-label="Account"></button>
 
   <main class="screen hidden" id="screen-goals">
-    <p class="eyebrow">What you're working toward</p>
+    <p class="eyebrow">What you're showing up for</p>
     <h1>Goals</h1>
-    <p class="sub">Pick one or a couple, up to 3. Tell us the goal and we'll plan what to do each day.</p>
+    <p class="sub">Pick one to three things to show up for. We plan each day, so all you do is show up and prove it.</p>
     <button type="button" class="addbtn" id="addbtn"><span aria-hidden="true">+</span>Add goal</button>
     <form class="goalform hidden" id="form">
       <p class="stepno" id="stepno"></p>
       <div class="wstep" data-s="goal">
-        <label class="wq" for="newgoal">What's your goal?</label>
+        <label class="wq" for="newgoal">What do you want to show up for?</label>
         <input id="newgoal" type="text" maxlength="120" placeholder="Learn to cook five dinners" autocomplete="off">
         <button type="button" class="linkbtn alt" id="manualtoggle">I'll write my own daily step</button>
       </div>
@@ -507,7 +517,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <p class="msg" id="msg"></p>
     </section>
 
-    <p class="cap">For now, answer your daily check-ins on the Widget tab.</p>
+    <p class="cap">For now, check in on the Widget tab. Showing up is what counts.</p>
 
     <h2>Your goals</h2>
     <div class="stack" id="goalcards"></div>
@@ -523,14 +533,14 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
   </main>
 
   <main class="screen hidden" id="screen-history">
-    <p class="eyebrow">Every day, every goal</p>
+    <p class="eyebrow">Your proof, day by day</p>
     <h1>History</h1>
     <div id="histlist"></div>
   </main>
 
   <main class="screen hidden" id="screen-social">
     <h1>Social</h1>
-    <p class="eyebrow">What your friends have earned</p>
+    <p class="eyebrow">People who notice when you show up</p>
     <div id="feedlist"></div>
   </main>
 
@@ -642,7 +652,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <p class="fmsg hidden" id="friendmsg" role="status"></p>
       <div id="friendlists"></div>
     </div>
-    <h2>Your progress</h2>
+    <h2>Your proof</h2>
     <div class="ap-stats" id="apstats"></div>
     <h2>Appearance</h2>
     <div class="authtabs" id="themeseg" role="tablist" aria-label="Appearance">
@@ -656,6 +666,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
   <div class="auth" id="auth">
     <div class="auth-in">
       <h1>Anchor</h1>
+      <p class="tagline">Prove you showed up, with people who notice.</p>
       <p class="sub" id="authsub">Sign in to pick up where you left off.</p>
       <div class="authtabs" role="tablist" aria-label="Account">
         <button type="button" role="tab" id="am-signin" data-mode="signin" aria-selected="true">Sign in</button>
@@ -841,7 +852,7 @@ function renderGoals(){
     }).join("") + '</ol></details>' : '';
     var vb = '<button type="button" class="linkbtn vlink" data-vid="'+g.id+'" data-m="'+(g.video ? 'watch' : 'rec')+'">'+(g.video ? 'Watch your why video' : 'Record your why video')+'</button>';
     return '<li><div class="grow"><b>'+esc(g.goal)+'</b><span>'+meta+'</span>'+(g.partly ? '<span>Partly: '+esc(g.partly)+'</span>' : '')+vb+det+'</div><button class="iconbtn" data-del="'+g.id+'" aria-label="Delete goal '+esc(g.goal)+'">&times;</button></li>';
-  }).join("") : '<li class="empty">No goals yet. Add your first one above.</li>';
+  }).join("") : '<li class="empty">Nothing to show up for yet. Add your first goal above.</li>';
 }
 
 function makePlan(goal, days, partly, extra){
@@ -925,7 +936,7 @@ function renderWidget(){
 
 function renderHistory(){
   var box = $("histlist");
-  if(!S.log.length){ box.innerHTML = '<div class="empty">No check-ins yet. Answer your daily check-in and each day shows up here.</div>'; return; }
+  if(!S.log.length){ box.innerHTML = '<div class="empty">No proof yet. Check in on a goal and every day you show up lands here.</div>'; return; }
   // One column per goal name, so a goal that was deleted and added again is not split in two.
   var byDay = {}, first = Infinity, names = {}, order = [], col = {};
   function colFor(id, title){
@@ -991,7 +1002,7 @@ function renderFriends(){
   if(!FR){ box.innerHTML = '<p class="fmsg">Loading...</p>'; return; }
   var html = "";
   if(FR.incoming.length) html += '<div class="fh">Requests</div>' + FR.incoming.map(function(f){ return frow(f, fbtn("accept", f.username, "Accept") + fbtn("remove", f.username, "Decline", true)); }).join("");
-  html += '<div class="fh">Friends</div>' + (FR.friends.length ? FR.friends.map(function(f){ return frow(f, fbtn("remove", f.username, "Remove", true), true); }).join("") : '<p class="fmsg">No friends yet. Add someone by their username.</p>');
+  html += '<div class="fh">Friends</div>' + (FR.friends.length ? FR.friends.map(function(f){ return frow(f, fbtn("remove", f.username, "Remove", true), true); }).join("") : '<p class="fmsg">Nobody notices yet. Add a friend by their username.</p>');
   if(FR.outgoing.length) html += '<div class="fh">Waiting for a reply</div>' + FR.outgoing.map(function(f){ return frow(f, fbtn("remove", f.username, "Cancel", true)); }).join("");
   box.innerHTML = html;
 }
@@ -1056,9 +1067,9 @@ function renderToday(){
   $("fill").style.width = pct + "%";
   $("bar").classList.toggle("complete", total > 0 && pct === 100);
   $("bar").setAttribute("aria-valuenow", pct);
-  $("msg").textContent = !total ? "Add a goal on the Goals tab." :
-    answered < total ? (total - answered) + (total - answered === 1 ? " check-in left today." : " check-ins left today.") :
-    pct === 100 ? "Full day. Nice work." : "All checked in for today.";
+  $("msg").textContent = !total ? "Add a goal on the Goals tab, then show up for it." :
+    answered < total ? (total - answered) + " left to show up for today." :
+    pct === 100 ? "Full day. You showed up." : "You showed up today.";
 
   var days = [];
   for(var i = 6; i >= 0; i--){ var d = new Date(); d.setDate(d.getDate() - i); days.push({key:ymd(d), l:d.toLocaleDateString(undefined,{weekday:"narrow"}), t:i===0}); }
@@ -1067,8 +1078,11 @@ function renderToday(){
     var line = cur ? (dayLabel(g) ? dayLabel(g) + ': ' : '') + esc(cur) : 'Plan finished. Nice work.';
     return '<div class="gcard"><div class="ghead"><div><b>'+esc(g.goal)+'</b><span class="step">'+line+'</span>'+(g.partly ? '<span class="step">Partly: '+esc(g.partly)+'</span>' : '')+'</div><span class="pill '+(a||"none")+'">'+(a||(cur ? "Not yet" : "Done"))+'</span></div>' +
       '<div class="week" aria-label="Last 7 days">' + days.map(function(x){ return '<div class="'+(x.t?'tod':'')+'"><i class="'+(m[x.key]||"")+'"></i><small>'+x.l+'</small></div>'; }).join("") + '</div>' +
-      '<div class="streakline">'+(st > 0 ? '<b>'+st+(st===1?' day':' days')+'</b> in a row' : 'No streak yet')+(g.video ? ' &middot; <button class="linkbtn" data-vid="'+g.id+'" data-m="watch" type="button">Watch your why</button>' : '')+'</div></div>';
-  }).join("") : '<div class="empty">Nothing here yet. <button class="linkbtn" data-go="goals" type="button">Add a goal</button></div>';
+      (g.video
+        ? '<button type="button" class="whybtn" data-vid="'+g.id+'" data-m="watch"><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span><span class="wtxt"><b>Watch your why</b><small>Remember why you started. About 1 minute.</small></span></button>'
+        : '<button type="button" class="whybtn empty" data-vid="'+g.id+'" data-m="rec"><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg></span><span class="wtxt"><b>Record your why</b><small>One minute on why this matters. Watch it on the hard days.</small></span></button>') +
+      '<div class="streakline">'+(st > 0 ? '<b>'+st+(st===1?' day':' days')+'</b> in a row' : 'No streak yet')+'</div></div>';
+  }).join("") : '<div class="empty">Nothing to show up for yet. <button class="linkbtn" data-go="goals" type="button">Add a goal</button></div>';
 
   renderWidget();
 }
@@ -1365,9 +1379,9 @@ function ago(ts){
 }
 function renderFeed(){
   var box = $("feedlist");
-  if(!USER){ box.innerHTML = '<div class="empty">Sign in to see what your friends are earning.</div>'; return; }
+  if(!USER){ box.innerHTML = '<div class="empty">Sign in to see what your friends are earning and let them see you show up.</div>'; return; }
   if(!FEED){ box.innerHTML = '<div class="empty">' + (feedState === "error" ? "Couldn't load updates. Pull this tab again in a moment." : "Loading...") + '</div>'; return; }
-  if(!FEED.length){ box.innerHTML = '<div class="empty">No updates yet. Add friends from your account (top right), and their achievements show up here.</div>'; return; }
+  if(!FEED.length){ box.innerHTML = '<div class="empty">Your crew shows up here. Add friends from your account (top right) so someone notices when you show up, and you notice them.</div>'; return; }
   var items = [];
   FEED.forEach(function(f){
     var dt = achDates(f);
@@ -1720,7 +1734,7 @@ function setAuthMode(m){
   $("authhint").classList.toggle("hidden", m !== "signup");
   $("authname").classList.toggle("hidden", m !== "signup");
   $("authnamel").classList.toggle("hidden", m !== "signup");
-  $("authsub").textContent = m === "signup" ? "Make an account to keep your goals on any phone." : "Sign in to pick up where you left off.";
+  $("authsub").textContent = m === "signup" ? "Make an account so your crew can see you show up." : "Sign in to pick up where you left off.";
   authErr("");
 }
 function readLocal(key){ try{ var o = JSON.parse(localStorage.getItem(key)); return o && Array.isArray(o.goals) ? o : null; }catch(e){ return null; } }
