@@ -246,6 +246,39 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.crewchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.crewchips button{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px var(--body);padding:9px 14px;border-radius:99px;cursor:pointer}
+.crewchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.crewhead{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:12px}
+.crewhead h3{margin:0;font:700 20px var(--display)}
+.crewhead small{color:var(--muted);font-size:13px;display:block;margin-top:2px}
+.crewcode{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap}
+.crewcode b{font:700 22px var(--body);letter-spacing:.18em;background:var(--bg);padding:6px 12px;border-radius:10px}
+.crewform{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px}
+.crewform input{font:400 16px var(--body);padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%;margin-bottom:6px}
+.crewform .row{display:flex;gap:8px}
+.crewform .row input{margin-bottom:0}
+.crewform h3{margin:0 0 4px;font:700 16px var(--body)}
+.crewform p.hint2{margin:0 0 6px}
+.cbtn{border:0;border-radius:12px;background:var(--accent);color:#fff;font:700 14px var(--body);padding:12px 16px;cursor:pointer;flex:none}
+.cbtn.alt{background:var(--chip);color:var(--ink)}
+.cbtn.warn{background:var(--no);color:#fff}
+.lb{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.lb .rk{width:22px;font:700 16px var(--display);text-align:center;color:var(--muted);flex:none}
+.lb .fav{width:38px;height:38px;font-size:15px}
+.lb .who{flex:1;min-width:0}
+.lb .who b{display:block;font:600 15px var(--body);overflow-wrap:anywhere}
+.lb .who small{font-size:12px;color:var(--muted)}
+.lb .pc{font:700 20px var(--display);font-variant-numeric:tabular-nums;flex:none}
+.lb.me{outline:2px solid var(--accent)}
+.lb .vtag{color:var(--done);font-weight:700}
+.act{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.act .fav{width:36px;height:36px;font-size:14px}
+.act .atxt{flex:1;min-width:0;font-size:14px;line-height:1.3}
+.act .atxt small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.cheer{border:1px solid var(--line);background:var(--bg);color:var(--accent-text);font:600 13px var(--body);padding:8px 12px;border-radius:99px;cursor:pointer;flex:none}
+.cheer.on{background:var(--accent-soft);border-color:transparent;cursor:default}
+.cheercount{font-size:12px;color:var(--muted);flex:none}
 .proofrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .vbadge,.sbadge{font:700 12px var(--body);padding:5px 10px;border-radius:99px}
 .vbadge{background:var(--done);color:#fff}
@@ -566,9 +599,12 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
   </main>
 
   <main class="screen hidden" id="screen-social">
-    <h1>Social</h1>
     <p class="eyebrow">People who notice when you show up</p>
+    <h1>Crew</h1>
+    <div id="crewbox"></div>
+    <h2>Friends' achievements</h2>
     <div id="feedlist"></div>
+    <p class="cap"><button type="button" class="linkbtn" id="managefriends">Add or manage friends</button></p>
   </main>
 
   <main class="screen hidden" id="screen-widget">
@@ -615,7 +651,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History
     </button>
     <button role="tab" id="tab-social" aria-selected="false" data-tab="social">
-      <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 3-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="10" r="2.4"/><path d="M16.5 14.6c2.2.1 3.9 1.4 4.5 3.9"/></svg>Social
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 3-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="10" r="2.4"/><path d="M16.5 14.6c2.2.1 3.9 1.4 4.5 3.9"/></svg>Crew
     </button>
     <button role="tab" id="tab-widget" class="proto" aria-selected="false" data-tab="widget">
       <svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="M7.5 12h9"/></svg>Widget
@@ -1515,7 +1551,7 @@ function setTab(name){
     $("tab-"+n).setAttribute("aria-selected", n === name);
   });
   render();
-  if(name === "social") loadFeed();
+  if(name === "social"){ loadFeed(); loadCrews(); }
 }
 document.querySelector(".tabs").addEventListener("click", function(e){
   var b = e.target.closest("button[data-tab]"); if(b) setTab(b.dataset.tab);
@@ -1826,6 +1862,149 @@ $("wrapped").addEventListener("click", function(e){
 });
 $("achcats").addEventListener("click", function(e){ var b = e.target.closest("button[data-share]"); if(b) shareAchievement(b.dataset.share); });
 
+/* Crews */
+var CREWS = null, CREWSEL = null, CREWVIEW = null, CREWSTATE = "idle", CREWFORM = false, CREWMSG = {t:"", k:""}, LEAVEARM = false;
+try{ CREWSEL = +localStorage.getItem("anchor-crew") || null; }catch(e){}
+function crewWeek(){ var t = dayNum(today()); return {from:t - new Date().getDay(), to:t}; }
+function memberWeek(m, from, to){
+  var sched = 0, done = 0, ver = 0;
+  m.goals.forEach(function(g){
+    var logs = m.log.filter(function(e){ return e.gid === g.id; });
+    var first = g.start ? dayNum(g.start) : (logs.length ? Math.min.apply(null, logs.map(function(e){ return dayNum(ymd(new Date(e.ts))); })) : null);
+    if(first === null) return;
+    var s = Math.max(from, first), e = to;
+    if(g.len && !g.habit) e = Math.min(to, first + g.len - 1);
+    for(var n = s; n <= e; n++){
+      var last = null, v = false;
+      logs.forEach(function(x){ if(dayNum(ymd(new Date(x.ts))) === n){ last = x; if(x.v) v = true; } });
+      if(!last && n === to) continue;           // today is not counted against anyone until they check in
+      sched++;
+      if(last && counts(last.answer)) done++;
+      if(v) ver++;
+    }
+  });
+  return {sched:sched, done:done, ver:ver, pct:sched ? Math.round(done / sched * 100) : 0};
+}
+function crewMsg(t, k){ CREWMSG = {t:t || "", k:k || ""}; }
+function loadCrews(){
+  if(!USER){ CREWS = null; renderCrews(); return; }
+  CREWSTATE = CREWS ? "ok" : "loading"; renderCrews();
+  fetch("/api/crews").then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+    if(!d){ if(!CREWS) CREWSTATE = "error"; renderCrews(); return; }
+    CREWS = d.crews; CREWSTATE = "ok";
+    if(!CREWS.some(function(c){ return c.id === CREWSEL; })) CREWSEL = CREWS.length ? CREWS[0].id : null;
+    renderCrews();
+    if(CREWSEL) loadCrewView(CREWSEL);
+  }).catch(function(){ if(!CREWS) CREWSTATE = "error"; renderCrews(); });
+}
+function loadCrewView(id){
+  fetch("/api/crews/view?id=" + id).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+    if(d && CREWSEL === id){ CREWVIEW = d; renderCrews(); }
+  }).catch(function(){});
+}
+function crewForms(first){
+  return '<form class="crewform" id="crewmake"><h3>'+(first ? "Start a crew" : "Make a new crew")+'</h3>' +
+    '<p class="hint2">A crew is a small group that sees each other show up.</p>' +
+    '<input id="crewname" type="text" maxlength="30" placeholder="Crew name" autocomplete="off">' +
+    '<input id="crewspot" type="text" maxlength="40" placeholder="Home spot, optional (like Campus rec center)" autocomplete="off">' +
+    '<button type="submit" class="cbtn">Make crew</button></form>' +
+    '<form class="crewform" id="crewjoin"><h3>Join with a code</h3><div class="row"><input id="crewcode" type="text" maxlength="6" placeholder="6-character code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit" class="cbtn">Join</button></div></form>';
+}
+function crewActivity(v){
+  var since = Date.now() - 7 * 86400000, items = {}, mine = v.me;
+  v.members.forEach(function(m){
+    var goalOf = {}; m.goals.forEach(function(g){ goalOf[g.id] = g; });
+    m.log.forEach(function(e){
+      if(e.ts < since || !counts(e.answer) || !goalOf[e.gid]) return;
+      var key = m.username + "|" + e.gid + "|" + ymd(new Date(e.ts)), cur = items[key];
+      if(!cur || e.ts > cur.ts || (e.v && !cur.v)) items[key] = {m:m, g:goalOf[e.gid], ts:e.ts, v:!!e.v || (cur && cur.v)};
+    });
+  });
+  var list = Object.keys(items).map(function(k){ return items[k]; }).sort(function(a,b){ return b.ts - a.ts; }).slice(0, 40);
+  if(!list.length) return '<div class="empty">No one has checked in this week yet. Be the first to show up.</div>';
+  return list.map(function(it){
+    var cs = v.cheers.filter(function(c){ return c.to === it.m.username && c.ts === it.ts; }), mineCheer = cs.some(function(c){ return c.from === mine; }), self = it.m.username === mine;
+    var act = self ? (cs.length ? '<span class="cheercount">'+cs.length+(cs.length === 1 ? " cheer" : " cheers")+'</span>' : '')
+      : (mineCheer ? '<button type="button" class="cheer on" disabled>Cheered'+(cs.length > 1 ? " &middot; " + cs.length : "")+'</button>' : '<button type="button" class="cheer" data-cheer="'+esc(it.m.username)+'" data-ts="'+it.ts+'">Cheer'+(cs.length ? " &middot; " + cs.length : "")+'</button>');
+    return '<div class="act"><span class="fav">'+friendAvatar(it.m)+'</span><div class="atxt"><b>'+(self ? "You" : esc(it.m.name || it.m.username))+'</b> showed up: '+esc(it.g.goal)+'<small>'+(it.v ? '<span class="vtag">Verified' + (it.g.spot ? ' at ' + esc(it.g.spot) : '') + '</span>' : 'Self-reported')+' &middot; '+ago(it.ts)+'</small></div>'+act+'</div>';
+  }).join("");
+}
+function renderCrews(){
+  var box = $("crewbox");
+  if(!USER){ box.innerHTML = '<div class="empty">Sign in to start a crew and let people see you show up.</div>'; return; }
+  if(!CREWS){ box.innerHTML = '<div class="empty">' + (CREWSTATE === "error" ? "Couldn't load your crews. Open this tab again in a moment." : "Loading...") + '</div>'; return; }
+  var msg = CREWMSG.t ? '<p class="fmsg '+(CREWMSG.k === "ok" ? "ok" : CREWMSG.k === "err" ? "err" : "")+'" role="status">'+esc(CREWMSG.t)+'</p>' : "";
+  if(!CREWS.length){ box.innerHTML = msg + crewForms(true); return; }
+  var cur = CREWS.filter(function(c){ return c.id === CREWSEL; })[0] || CREWS[0];
+  var html = msg + '<div class="crewchips">' + CREWS.map(function(c){ return '<button type="button" data-crew="'+c.id+'" aria-pressed="'+(c.id === cur.id)+'">'+esc(c.name)+'</button>'; }).join("") + '<button type="button" data-crewform="1" aria-pressed="false">+ New or join</button></div>';
+  if(CREWFORM) html += crewForms(false);
+  html += '<div class="crewhead"><h3>'+esc(cur.name)+'</h3><small>'+cur.members+(cur.members === 1 ? " person" : " people")+(cur.spot ? ' &middot; Home spot: '+esc(cur.spot) : '')+'</small>' +
+    '<div class="crewcode"><b>'+esc(cur.code)+'</b><button type="button" class="cbtn alt" data-crewact="share">Share code</button></div></div>';
+  var v = CREWVIEW && CREWVIEW.crew.id === cur.id ? CREWVIEW : null;
+  if(!v){ html += '<div class="empty">Loading your crew...</div>'; }
+  else{
+    var w = crewWeek(), rows = v.members.map(function(m){ var r = memberWeek(m, w.from, w.to); r.m = m; return r; })
+      .sort(function(a,b){ return b.pct - a.pct || b.ver - a.ver || (a.m.name || a.m.username).localeCompare(b.m.name || b.m.username); });
+    html += '<h2>This week</h2><p class="cap" style="margin:-4px 0 8px">Share of days completed, Sunday to today. A check mark means a verified check-in.</p>' +
+      rows.map(function(r, i){
+        var me = r.m.username === v.me;
+        return '<div class="lb'+(me ? " me" : "")+'"><span class="rk">'+(i + 1)+'</span><span class="fav">'+friendAvatar(r.m)+'</span><div class="who"><b>'+esc(r.m.name || r.m.username)+(me ? " (you)" : "")+'</b><small>'+(r.sched ? r.done + " of " + r.sched + " days" : "No goals scheduled yet")+(r.ver ? ' &middot; <span class="vtag">✓ '+r.ver+' verified</span>' : '')+'</small></div><span class="pc">'+r.pct+'%</span></div>';
+      }).join("") +
+      '<h2>Activity</h2>' + crewActivity(v);
+  }
+  html += '<p class="cap" style="text-align:center;margin-top:16px">' + (LEAVEARM ? '<button type="button" class="cbtn warn" data-crewact="leave">Tap again to leave '+esc(cur.name)+'</button> <button type="button" class="linkbtn" data-crewact="cancel">Keep me in</button>' : '<button type="button" class="linkbtn" data-crewact="leave">Leave this crew</button>') + '</p>';
+  box.innerHTML = html;
+}
+function crewPost(path, body){
+  return fetch("/api/crews/" + path, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)})
+    .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); });
+}
+$("crewbox").addEventListener("submit", function(e){
+  e.preventDefault();
+  if(e.target.id === "crewmake"){
+    var n = $("crewname").value.trim(); if(!n){ crewMsg("Give your crew a name.", "err"); renderCrews(); return; }
+    crewPost("create", {name:n, spot:$("crewspot").value.trim()}).then(function(x){
+      if(!x.ok){ crewMsg(x.j.message || "Couldn't make a crew. Try again.", "err"); renderCrews(); return; }
+      crewMsg(x.j.message, "ok"); CREWFORM = false; CREWSEL = x.j.id; CREWVIEW = null; CREWS = null; try{ localStorage.setItem("anchor-crew", x.j.id); }catch(e){} loadCrews();
+    }).catch(function(){ crewMsg("Couldn't reach the server. Try again.", "err"); renderCrews(); });
+  }else if(e.target.id === "crewjoin"){
+    var c = $("crewcode").value.trim(); if(!c){ crewMsg("Enter the 6-character code.", "err"); renderCrews(); return; }
+    crewPost("join", {code:c}).then(function(x){
+      if(!x.ok){ crewMsg(x.j.message || "Couldn't join. Try again.", "err"); renderCrews(); return; }
+      crewMsg(x.j.message, "ok"); CREWFORM = false; CREWSEL = x.j.id; CREWVIEW = null; CREWS = null; try{ localStorage.setItem("anchor-crew", x.j.id); }catch(e){} loadCrews();
+    }).catch(function(){ crewMsg("Couldn't reach the server. Try again.", "err"); renderCrews(); });
+  }
+});
+$("crewbox").addEventListener("click", function(e){
+  var b = e.target.closest("button"); if(!b) return;
+  if(b.dataset.crew){ CREWSEL = +b.dataset.crew; CREWVIEW = null; LEAVEARM = false; crewMsg(""); try{ localStorage.setItem("anchor-crew", CREWSEL); }catch(e){} renderCrews(); loadCrewView(CREWSEL); return; }
+  if(b.dataset.crewform){ CREWFORM = !CREWFORM; renderCrews(); return; }
+  if(b.dataset.cheer){
+    var to = b.dataset.cheer, ts = +b.dataset.ts; b.disabled = true;
+    crewPost("cheer", {id:CREWSEL, to:to, ts:ts}).then(function(x){
+      if(x.ok && CREWVIEW){ CREWVIEW.cheers.push({from:CREWVIEW.me, to:to, ts:ts}); }
+      renderCrews();
+    }).catch(function(){ renderCrews(); });
+    return;
+  }
+  var act = b.dataset.crewact; if(!act) return;
+  var cur = (CREWS || []).filter(function(c){ return c.id === CREWSEL; })[0]; if(!cur) return;
+  if(act === "share"){
+    var text = 'Join my crew "' + cur.name + '" on Anchor. Code: ' + cur.code;
+    if(navigator.share) navigator.share({text:text}).catch(function(){});
+    else if(navigator.clipboard) navigator.clipboard.writeText(text).then(function(){ crewMsg("Copied. Paste it in a message.", "ok"); renderCrews(); }).catch(function(){});
+    return;
+  }
+  if(act === "cancel"){ LEAVEARM = false; renderCrews(); return; }
+  if(act === "leave"){
+    if(!LEAVEARM){ LEAVEARM = true; renderCrews(); return; }
+    crewPost("leave", {id:cur.id}).then(function(){
+      LEAVEARM = false; CREWVIEW = null; CREWS = null; CREWSEL = null; crewMsg("You left " + cur.name + ".", "ok"); loadCrews();
+    }).catch(function(){ crewMsg("Couldn't leave right now. Try again.", "err"); renderCrews(); });
+  }
+});
+$("managefriends").addEventListener("click", openAccount);
+
 /* Accounts */
 var authMode = "signin";
 function showAuth(){ $("auth").classList.remove("hidden"); LOCKED = true; }
@@ -1940,7 +2119,7 @@ $("logout").addEventListener("click", function(){
   clearTimeout(syncT);
   fetch("/api/logout", {method:"POST"}).catch(function(){}).then(function(){
     USER = null; try{ localStorage.removeItem("anchor-lastuser"); }catch(e){}
-    USER = null; CREATED = null; FR = null; FEED = null; $("wrapped").classList.add("hidden"); applyState(null); closeAccount(); showAuth(); setAuthMode("signin"); $("authuser").value = ""; render();
+    USER = null; CREATED = null; FR = null; FEED = null; CREWS = null; CREWVIEW = null; CREWSEL = null; $("wrapped").classList.add("hidden"); applyState(null); closeAccount(); showAuth(); setAuthMode("signin"); $("authuser").value = ""; render();
   });
 });
 
