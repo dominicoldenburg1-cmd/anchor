@@ -154,6 +154,29 @@ async function putState(request, env) {
   return json({ ok: true });
 }
 
+
+/* What other people may see of someone's state: goal names, plan length, spot NAME (never coordinates),
+   and check-in answers with times and a verified flag. Daily steps, videos and locations stay private. */
+function shareState(text, sinceMs) {
+  let goals = [], log = [];
+  if (text) {
+    try {
+      const s = JSON.parse(text);
+      goals = (Array.isArray(s.goals) ? s.goals : []).slice(0, 10).map((g) => ({
+        id: String(g.id), goal: String(g.goal || "").slice(0, 120),
+        spot: g.proof && g.proof.type === "location" ? String(g.proof.name || "").slice(0, 40) : "",
+        start: typeof g.start === "string" ? g.start.slice(0, 10) : "",
+        len: Array.isArray(g.plan) ? g.plan.length : 0,
+        habit: g.habit === true,
+      }));
+      log = (Array.isArray(s.log) ? s.log : []).slice(-3000)
+        .map((e) => ({ gid: String(e.gid), answer: e.answer, ts: Number(e.ts) || 0, v: e.v ? 1 : 0 }))
+        .filter((e) => !sinceMs || e.ts >= sinceMs);
+    } catch (e) {}
+  }
+  return { goals, log };
+}
+
 /* ---------- profile and friends ---------- */
 async function putProfile(request, env) {
   const u = await currentUser(request, env);
@@ -197,15 +220,8 @@ async function friendsRoute(path, request, env) {
       "LEFT JOIN states s ON s.user_id = u.id WHERE f.status = 'accepted' AND (f.requester = ? OR f.addressee = ?)"
     ).bind(me.id, me.id, me.id).all();
     const friends = (res.results || []).slice(0, 100).map((r) => {
-      let goals = [], log = [];
-      if (r.json) {
-        try {
-          const s = JSON.parse(r.json);
-          goals = (Array.isArray(s.goals) ? s.goals : []).slice(0, 10).map((g) => ({ id: String(g.id), goal: String(g.goal || "").slice(0, 120) }));
-          log = (Array.isArray(s.log) ? s.log : []).slice(-3000).map((e) => ({ gid: String(e.gid), answer: e.answer, ts: Number(e.ts) || 0 }));
-        } catch (e) {}
-      }
-      return { username: r.username, name: r.name || "", pic: r.pic || "", goals, log };
+      const sh = shareState(r.json);
+      return { username: r.username, name: r.name || "", pic: r.pic || "", goals: sh.goals, log: sh.log };
     });
     return json({ friends });
   }
@@ -217,16 +233,8 @@ async function friendsRoute(path, request, env) {
       "SELECT 1 AS x FROM friends WHERE status = 'accepted' AND ((requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?))"
     ).bind(me.id, t.id, t.id, me.id).first();
     if (!ok) return json({ error: "not_found", message: "You can only view friends' profiles." }, 404);
-    // Share only goal names and check-in answers with dates. Daily steps and videos stay private.
-    let goals = [], log = [];
     const row = await env.DB.prepare("SELECT json FROM states WHERE user_id = ?").bind(t.id).first();
-    if (row && row.json) {
-      try {
-        const s = JSON.parse(row.json);
-        goals = (Array.isArray(s.goals) ? s.goals : []).slice(0, 10).map((g) => ({ id: String(g.id), goal: String(g.goal || "").slice(0, 120) }));
-        log = (Array.isArray(s.log) ? s.log : []).slice(-3000).map((e) => ({ gid: String(e.gid), answer: e.answer, ts: Number(e.ts) || 0 }));
-      } catch (e) {}
-    }
+    const sh = shareState(row && row.json), goals = sh.goals, log = sh.log;
     return json({ username: t.username, name: t.name || "", pic: t.pic || "", created: t.created, goals, log });
   }
 

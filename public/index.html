@@ -246,6 +246,19 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.proofrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.vbadge,.sbadge{font:700 12px var(--body);padding:5px 10px;border-radius:99px}
+.vbadge{background:var(--done);color:#fff}
+.vbadge::before{content:"\2713\00a0"}
+.sbadge{background:var(--chip);color:var(--muted)}
+.herebtn{border:0;background:var(--accent);color:#fff;font:700 14px var(--body);padding:10px 14px;border-radius:12px;cursor:pointer;flex:1 1 auto}
+.locmsg{margin:0;font-size:13px;color:var(--muted)}
+.locmsg.ok{color:var(--done);font-weight:700}
+.locmsg.err{color:var(--no)}
+.spotbtn{border:1px solid var(--line);background:var(--bg);color:var(--accent-text);font:600 14px var(--body);padding:12px;border-radius:12px;cursor:pointer;width:100%;margin-bottom:8px}
+.hd.vf{position:relative}
+.hd.vf::after{content:"\2713";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:700 13px var(--body);line-height:1}
+.fspot{display:block;font-size:12px;color:var(--muted);margin-top:2px;font-weight:400}
 .whybtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:14px;padding:12px 14px;cursor:pointer;background:var(--accent-soft);color:var(--ink)}
 .whybtn.empty{background:none;border:1.5px dashed var(--line)}
 .whybtn .play{flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
@@ -493,6 +506,20 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
         <input id="newpartly" type="text" maxlength="80" placeholder="Read at least 5 pages" autocomplete="off">
         <p class="hint2">Yes means you did the day's step. Say what Partly looks like for this goal.</p>
       </div>
+      <div class="wstep hidden" data-s="proof">
+        <label class="wq">How will you prove it?</label>
+        <div class="daysel" id="proofsel">
+          <button type="button" data-p="self" aria-pressed="true">Self-report</button>
+          <button type="button" data-p="location" aria-pressed="false">Location</button>
+        </div>
+        <p class="hint2" id="proofhint"></p>
+        <div id="spotbox" class="hidden">
+          <label class="wq" for="spotname">Name this spot</label>
+          <input id="spotname" type="text" maxlength="40" placeholder="Campus rec center" autocomplete="off">
+          <button type="button" class="spotbtn" id="spotsave">Save my current location as this spot</button>
+          <p class="hint2" id="spotstatus" role="status"></p>
+        </div>
+      </div>
       <p class="errtxt hidden" id="planerr" role="alert"></p>
       <div class="wnav">
         <button type="button" class="wback hidden" id="wback">Back</button>
@@ -517,7 +544,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <p class="msg" id="msg"></p>
     </section>
 
-    <p class="cap">For now, check in on the Widget tab. Showing up is what counts.</p>
+    <p class="cap">For now, check in on the Widget tab, or tap Check in here on a goal with a saved spot.</p>
 
     <h2>Your goals</h2>
     <div class="stack" id="goalcards"></div>
@@ -785,10 +812,11 @@ function stats(){
   var best = 0; Object.keys(gids).forEach(function(g){ best = Math.max(best, bestStreak(g)); });
   var maps = S.goals.map(function(g){ return dayMap(g.id); });
   var perfectDays = S.goals.length ? Object.keys(days).filter(function(d){ return maps.every(function(m){ return m[d] === "Yes"; }); }).length : 0;
+  var vd = {}; S.log.forEach(function(e){ if(e.v) vd[e.gid + "|" + ymd(new Date(e.ts))] = 1; });
   var early = S.log.filter(function(e){ return new Date(e.ts).getHours() < 9; }).length;
   var dn = Object.keys(days).map(dayNum).sort(function(a,b){ return a-b; }), comebacks = 0;
   for(var i = 1; i < dn.length; i++) if(dn[i] - dn[i-1] >= 4) comebacks++;
-  return {answers:S.log.length, yes:yes, best:best, perfectDays:perfectDays, early:early, comebacks:comebacks};
+  return {answers:S.log.length, yes:yes, best:best, perfectDays:perfectDays, early:early, comebacks:comebacks, verified:Object.keys(vd).length};
 }
 function earnedList(){
   var s = stats();
@@ -797,12 +825,54 @@ function earnedList(){
 
 /* Render */
 var draft = null, manual = false, planDays = 7, planning = false, adding = false;
-var wiz = {i:0, level:"new", minutes:15, kind:"goal"};
-function wizSteps(){ return manual ? ["goal","step","partly"] : ["goal","kind","why","level","days","partly"]; }
+/* Location proof. Location is read only when a button is tapped, and coordinates never leave the owner's own saved data. */
+var VERIFY_M = 150;
+function proofObj(){ return wiz.proof === "location" && wiz.spot ? {type:"location", name:wiz.spot.name, lat:wiz.spot.lat, lng:wiz.spot.lng, r:VERIFY_M} : null; }
+function getPos(){
+  return new Promise(function(res, rej){
+    if(!navigator.geolocation){ rej({code:0}); return; }
+    navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy:true, timeout:15000, maximumAge:0});
+  });
+}
+function geoErr(e){
+  var c = e && e.code;
+  if(c === 1) return "Location is blocked, so Anchor can't verify you. To allow it, open iPhone Settings, then Privacy & Security, then Location Services, make sure it's on, and allow it for Safari Websites (or Anchor). You can still self-report with Yes, Partly or No.";
+  if(c === 2) return "Your phone couldn't work out where you are. Try again outdoors or near a window, or self-report with Yes, Partly or No.";
+  if(c === 3) return "Finding your location took too long. Try again, or self-report with Yes, Partly or No.";
+  return "This browser can't share your location. You can self-report with Yes, Partly or No.";
+}
+function meters(a, b, c, d){
+  var R = 6371000, rad = Math.PI / 180, dl = (c - a) * rad, dg = (d - b) * rad;
+  var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin(dg / 2) * Math.sin(dg / 2);
+  return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+function lastToday(gid){
+  var t = today(), e = null;
+  S.log.forEach(function(x){ if(x.gid === gid && ymd(new Date(x.ts)) === t) e = x; });
+  return e;
+}
+var LOCMSG = {};
+function checkInHere(gid){
+  var g = S.goals.filter(function(x){ return x.id === gid; })[0];
+  if(!g || !g.proof || g.proof.type !== "location") return;
+  LOCMSG[gid] = {t:"Checking your location...", k:""}; renderToday();
+  getPos().then(function(pos){
+    var d = meters(pos.coords.latitude, pos.coords.longitude, g.proof.lat, g.proof.lng), acc = pos.coords.accuracy || 0;
+    if(acc > 300){ LOCMSG[gid] = {t:"Your location isn't precise enough right now (within about " + Math.round(acc) + " m). Try again outdoors, or self-report.", k:"err"}; renderToday(); return; }
+    if(d > (g.proof.r || VERIFY_M)){
+      var far = d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m";
+      LOCMSG[gid] = {t:"You're about " + far + " from " + g.proof.name + ". Get within " + (g.proof.r || VERIFY_M) + " m and try again, or self-report.", k:"err"}; renderToday(); return;
+    }
+    S.log.push({gid:g.id, goal:g.goal, step:stepOf(g) || "", answer:"Yes", ts:Date.now(), v:1});
+    LOCMSG[gid] = {t:"Verified at " + g.proof.name + ".", k:"ok"}; render();
+  }).catch(function(err){ LOCMSG[gid] = {t:geoErr(err), k:"err"}; renderToday(); });
+}
+var wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null};
+function wizSteps(){ return manual ? ["goal","step","partly","proof"] : ["goal","kind","why","level","days","partly","proof"]; }
 var GOAL_DAYS = [7,14,21,30,60,90], HABIT_DAYS = [7,14,21,30];
 function resetWiz(){
-  wiz = {i:0, level:"new", minutes:15, kind:"goal"}; planDays = 7; manual = false;
-  ["newgoal","newwhy","newstep","newpartly"].forEach(function(id){ $(id).value = ""; });
+  wiz = {i:0, level:"new", minutes:15, kind:"goal", proof:"self", spot:null}; planDays = 7; manual = false;
+  ["newgoal","newwhy","newstep","newpartly","spotname"].forEach(function(id){ $(id).value = ""; });
   showErr("");
 }
 
@@ -822,6 +892,12 @@ function renderForm(){
   $("daysel").innerHTML = opts.map(function(n){ return '<button type="button" data-days="'+n+'" aria-pressed="'+(n === planDays)+'">'+n+' days</button>'; }).join("");
   $("dayq").textContent = wiz.kind === "habit" ? "How long should the ease-in last?" : "How long should the plan last?";
   $("dayhint").textContent = wiz.kind === "habit" ? "After this, you keep repeating the same daily step for as long as you like." : "The plan ends on its last day.";
+  Array.prototype.forEach.call($("proofsel").children, function(b){ b.setAttribute("aria-pressed", b.dataset.p === wiz.proof); });
+  $("spotbox").classList.toggle("hidden", wiz.proof !== "location");
+  $("proofhint").textContent = wiz.proof === "location"
+    ? "Stand at your spot and tap Check in here for a Verified Yes. Anchor reads your location only when you tap, and friends see only the spot's name."
+    : "You tap Yes, Partly or No yourself. Friends see it marked as self-reported.";
+  $("spotstatus").textContent = wiz.spot ? "Saved: " + wiz.spot.name + ". You can save a different spot by tapping again." : "";
   Array.prototype.forEach.call($("kindsel").children, function(b){ b.setAttribute("aria-pressed", b.dataset.k === wiz.kind); });
   $("kindhint").textContent = wiz.kind === "habit" ? "Something you want to keep doing, like drinking water or reading every night. It has no end date." : "Something you want to finish or reach, like running a 5K or learning a skill. It has an end date.";
   Array.prototype.forEach.call($("levelsel").children, function(b){ b.setAttribute("aria-pressed", b.dataset.v === wiz.level); });
@@ -862,7 +938,7 @@ function makePlan(goal, days, partly, extra){
     .then(function(x){
       planning = false;
       if(x.ok && Array.isArray(x.j.steps) && x.j.steps.length){
-        draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit}; showErr("");
+        draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit, proof:extra.proof || null}; showErr("");
       }else if(x.j && x.j.error === "not_configured"){
         showErr("The plan maker isn't connected yet: the ANTHROPIC_API_KEY secret hasn't been added in Cloudflare. You can write your own daily step for now.");
       }else if(x.j && x.j.error === "unauthorized"){
@@ -938,7 +1014,7 @@ function renderHistory(){
   var box = $("histlist");
   if(!S.log.length){ box.innerHTML = '<div class="empty">No proof yet. Check in on a goal and every day you show up lands here.</div>'; return; }
   // One column per goal name, so a goal that was deleted and added again is not split in two.
-  var byDay = {}, first = Infinity, names = {}, order = [], col = {};
+  var byDay = {}, first = Infinity, names = {}, order = [], col = {}, vday = {};
   function colFor(id, title){
     var key = String(title || "").trim().toLowerCase();
     if(!(key in names)){ names[key] = title; order.push(key); }
@@ -948,11 +1024,12 @@ function renderHistory(){
   S.log.slice().sort(function(a,b){ return a.ts - b.ts; }).forEach(function(e){
     var k = ymd(new Date(e.ts)), c = (e.gid in col) ? col[e.gid] : colFor(e.gid, e.goal);
     (byDay[k] = byDay[k] || {})[c] = e.answer;      // last answer per goal per day
+    vday[k + "|" + c] = !!e.v;
     first = Math.min(first, dayNum(k));
   });
   var cols = order.length, tpl = "grid-template-columns:78px repeat("+cols+",minmax(64px,1fr))";
   var todayN = dayNum(today());
-  var html = '<div class="hlegend"><span><i class="hd Yes"></i>Yes</span><span><i class="hd Partly"></i>Partly</span><span><i class="hd No"></i>No</span><span><i class="hd"></i>No check-in</span></div>' +
+  var html = '<div class="hlegend"><span><i class="hd Yes"></i>Yes</span><span><i class="hd Partly"></i>Partly</span><span><i class="hd No"></i>No</span><span><i class="hd Yes vf"></i>Verified</span><span><i class="hd"></i>No check-in</span></div>' +
     '<div class="hscroll"><div class="hgrid" role="table" aria-label="Check-in history"><div class="hg head" style="'+tpl+'" role="row"><span class="hgd" role="columnheader">Day</span>' +
     order.map(function(g){ return '<span class="hgn" role="columnheader" title="'+esc(names[g]).replace(/"/g,"&quot;")+'">'+esc(names[g])+'</span>'; }).join("") + '</div>';
   for(var n = todayN; n >= first; n--){
@@ -963,7 +1040,8 @@ function renderHistory(){
     html += '<div class="hg" style="'+tpl+'" role="row"><span class="hgd" role="rowheader"><b>'+label+'</b><small>'+sub+'</small></span>' +
       order.map(function(g){
         var a = byDay[key] && byDay[key][g];
-        return '<span class="hc" role="cell"><i class="hd '+(a || "")+'" aria-label="'+esc(names[g]).replace(/"/g,"&quot;")+': '+(a || "no check-in")+'"></i></span>';
+        var vf = a && vday[key + "|" + g];
+        return '<span class="hc" role="cell"><i class="hd '+(a || "")+(vf ? " vf" : "")+'" aria-label="'+esc(names[g]).replace(/"/g,"&quot;")+': '+(a || "no check-in")+(vf ? ", verified" : "")+'"></i></span>';
       }).join("") + '</div>';
   }
   box.innerHTML = html + '</div></div>';
@@ -987,7 +1065,7 @@ function renderAccount(){
   $("logout").classList.toggle("hidden", !USER);
   var days = {}; S.log.forEach(function(e){ days[ymd(new Date(e.ts))] = 1; });
   var earned = earnedList().filter(function(x){ return x.earned; }).length;
-  $("apstats").innerHTML = [[S.goals.length,"Goals"],[st.answers,"Check-ins"],[Object.keys(days).length,"Days active"],[st.best,"Best streak"],[earned,"Achievements"]].map(function(r){
+  $("apstats").innerHTML = [[S.goals.length,"Goals"],[st.answers,"Check-ins"],[Object.keys(days).length,"Days active"],[st.best,"Best streak"],[st.verified,"Verified days"],[earned,"Achievements"]].map(function(r){
     return '<div><b>'+r[0]+'</b><span>'+r[1]+'</span></div>';
   }).join("");
 }
@@ -1026,8 +1104,9 @@ function viewFriend(u){
       S = {goals:d.goals, log:d.log, seenAch:[], profile:{}};
       var st = stats(), days = {}; S.log.forEach(function(e){ days[ymd(new Date(e.ts))] = 1; });
       var earned = earnedList().filter(function(a){ return a.earned; }).length;
-      var html = '<h2>Goals</h2>' + (S.goals.length ? S.goals.map(function(g){ var n = streak(g.id); return '<div class="fgoal"><b>'+esc(g.goal)+'</b><span>'+(n ? n + (n === 1 ? " day" : " days") + " streak" : "No streak")+'</span></div>'; }).join("") : '<p class="fmsg">No goals yet.</p>');
-      html += '<h2>Progress</h2><div class="ap-stats">' + [[S.goals.length,"Goals"],[st.answers,"Check-ins"],[Object.keys(days).length,"Days active"],[st.best,"Best streak"],[earned,"Achievements"]].map(function(r){ return '<div><b>'+r[0]+'</b><span>'+r[1]+'</span></div>'; }).join("") + '</div>';
+      var html = '<h2>Goals</h2>' + (S.goals.length ? S.goals.map(function(g){ var n = streak(g.id); var vdays = {}; S.log.forEach(function(e){ if(e.gid === g.id && e.v) vdays[ymd(new Date(e.ts))] = 1; }); var vn = Object.keys(vdays).length;
+        return '<div class="fgoal"><div><b>'+esc(g.goal)+'</b>'+(g.spot ? '<small class="fspot">Verified at '+esc(g.spot)+' &middot; '+vn+(vn === 1 ? " verified day" : " verified days")+'</small>' : '')+'</div><span>'+(n ? n + (n === 1 ? " day" : " days") + " streak" : "No streak")+'</span></div>'; }).join("") : '<p class="fmsg">No goals yet.</p>');
+      html += '<h2>Progress</h2><div class="ap-stats">' + [[S.goals.length,"Goals"],[st.answers,"Check-ins"],[Object.keys(days).length,"Days active"],[st.best,"Best streak"],[st.verified,"Verified days"],[earned,"Achievements"]].map(function(r){ return '<div><b>'+r[0]+'</b><span>'+r[1]+'</span></div>'; }).join("") + '</div>';
     } finally { S = saved; }
     $("fvbody").innerHTML = html;
   }).catch(function(){ $("fvmsg").className = "fmsg err"; $("fvmsg").textContent = "Couldn't reach the server. Try again."; });
@@ -1057,6 +1136,14 @@ function renderWidgetTab(){
   }).join("") : '<li class="empty">No goals yet.</li>';
 }
 
+function proofRow(g, a){
+  var le = lastToday(g.id), loc = g.proof && g.proof.type === "location", out = "", msg = LOCMSG[g.id];
+  if(le && le.v) out += '<span class="vbadge">Verified' + (loc ? ' at ' + esc(g.proof.name) : '') + '</span>';
+  else if(a) out += '<span class="sbadge">Self-reported</span>';
+  if(loc && stepOf(g) && !(le && le.v)) out += '<button type="button" class="herebtn" data-here="'+g.id+'">Check in here at '+esc(g.proof.name)+'</button>';
+  if(!out && !msg) return "";
+  return '<div class="proofrow">' + out + '</div>' + (msg ? '<p class="locmsg '+msg.k+'" role="status">'+esc(msg.t)+'</p>' : '');
+}
 function renderToday(){
   $("datelabel").textContent = new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});
   var act = activeGoals(), total = act.length, sum = 0, answered = 0;
@@ -1078,6 +1165,7 @@ function renderToday(){
     var line = cur ? (dayLabel(g) ? dayLabel(g) + ': ' : '') + esc(cur) : 'Plan finished. Nice work.';
     return '<div class="gcard"><div class="ghead"><div><b>'+esc(g.goal)+'</b><span class="step">'+line+'</span>'+(g.partly ? '<span class="step">Partly: '+esc(g.partly)+'</span>' : '')+'</div><span class="pill '+(a||"none")+'">'+(a||(cur ? "Not yet" : "Done"))+'</span></div>' +
       '<div class="week" aria-label="Last 7 days">' + days.map(function(x){ return '<div class="'+(x.t?'tod':'')+'"><i class="'+(m[x.key]||"")+'"></i><small>'+x.l+'</small></div>'; }).join("") + '</div>' +
+      proofRow(g, a) +
       (g.video
         ? '<button type="button" class="whybtn" data-vid="'+g.id+'" data-m="watch"><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></span><span class="wtxt"><b>Watch your why</b><small>Remember why you started. About 1 minute.</small></span></button>'
         : '<button type="button" class="whybtn empty" data-vid="'+g.id+'" data-m="rec"><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg></span><span class="wtxt"><b>Record your why</b><small>One minute on why this matters. Watch it on the hard days.</small></span></button>') +
@@ -1106,20 +1194,36 @@ $("form").addEventListener("submit", function(e){
   var steps = wizSteps(), cur = steps[wiz.i], g = $("newgoal").value.trim();
   if(cur === "goal" && !g){ showErr("Type your goal to continue."); return; }
   if(cur === "step" && !$("newstep").value.trim()){ showErr("Add the daily step to continue."); return; }
+  if(cur === "proof" && wiz.proof === "location"){
+    var sn = $("spotname").value.trim();
+    if(!wiz.spot){ showErr("Save your spot first: stand there and tap Save my current location. Or pick Self-report."); return; }
+    if(sn) wiz.spot.name = sn;
+  }
   showErr("");
   if(wiz.i < steps.length - 1){ wiz.i++; renderForm(); var nx = document.querySelector('#form .wstep[data-s="'+steps[wiz.i]+'"] input[type=text]'); if(nx) nx.focus(); return; }
   if(manual){
     var ng = {id:uid(), goal:g, step:$("newstep").value.trim()};
     var pt = $("newpartly").value.trim(); if(pt) ng.partly = pt;
+    var pf = proofObj(); if(pf) ng.proof = pf;
     S.goals.push(ng);
     resetWiz(); adding = false; render();
     openVideo(ng.id, "rec");
   }else{
-    makePlan(g, planDays, $("newpartly").value.trim(), {why:$("newwhy").value.trim(), level:wiz.level, minutes:wiz.minutes, habit:wiz.kind === "habit"});
+    makePlan(g, planDays, $("newpartly").value.trim(), {why:$("newwhy").value.trim(), level:wiz.level, minutes:wiz.minutes, habit:wiz.kind === "habit", proof:proofObj()});
   }
 });
 $("wback").addEventListener("click", function(){ if(wiz.i > 0){ wiz.i--; showErr(""); renderForm(); } });
 $("levelsel").addEventListener("click", function(e){ var b = e.target.closest("button[data-v]"); if(b){ wiz.level = b.dataset.v; renderForm(); } });
+$("proofsel").addEventListener("click", function(e){ var b = e.target.closest("button[data-p]"); if(b){ wiz.proof = b.dataset.p; showErr(""); renderForm(); } });
+$("spotsave").addEventListener("click", function(){
+  var name = $("spotname").value.trim();
+  if(!name){ showErr("Name this spot first, like Campus rec center."); return; }
+  showErr(""); $("spotstatus").textContent = "Reading your location...";
+  getPos().then(function(pos){
+    wiz.spot = {name:name, lat:Math.round(pos.coords.latitude * 1e5) / 1e5, lng:Math.round(pos.coords.longitude * 1e5) / 1e5};
+    renderForm();
+  }).catch(function(err){ $("spotstatus").textContent = ""; showErr(geoErr(err)); });
+});
 $("kindsel").addEventListener("click", function(e){ var b = e.target.closest("button[data-k]"); if(b){ wiz.kind = b.dataset.k; renderForm(); } });
 $("minsel").addEventListener("click", function(e){ var b = e.target.closest("button[data-m]"); if(b){ wiz.minutes = +b.dataset.m; renderForm(); } });
 $("daysel").addEventListener("click", function(e){
@@ -1139,6 +1243,7 @@ $("draft").addEventListener("click", function(e){
     var steps = draft.steps.map(function(s){ return String(s).trim() || ("Work on: " + draft.goal); });
     var ng2 = {id:uid(), goal:draft.goal, plan:steps, start:today()};
     if(draft.habit) ng2.habit = true;
+    if(draft.proof) ng2.proof = draft.proof;
     if(draft.partly && draft.partly.trim()) ng2.partly = draft.partly.trim();
     S.goals.push(ng2);
     draft = null; resetWiz(); adding = false; render();
@@ -1160,6 +1265,7 @@ $("goallist").addEventListener("click", function(e){
   render();
 });
 $("goalcards").addEventListener("click", function(e){
+  var hb = e.target.closest("button[data-here]"); if(hb){ checkInHere(hb.dataset.here); return; }
   var v = e.target.closest("button[data-vid]");
   if(v){ openVideo(v.dataset.vid, v.dataset.m); return; }
   var b = e.target.closest("button[data-go]"); if(b) setTab(b.dataset.go);
