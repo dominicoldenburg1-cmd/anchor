@@ -246,6 +246,24 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.pvlist{background:var(--card);border-radius:14px;padding:0 14px}
+.pvrow{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;color:var(--ink);font:500 15px var(--body);padding:14px 0;cursor:pointer;text-align:left}
+.pvrow+.pvrow{border-top:1px solid var(--line)}
+.pvrow em{font-style:normal;font-size:12px;font-weight:700;color:var(--accent-text);background:var(--accent-soft);padding:4px 10px;border-radius:99px}
+.pvnote{background:var(--accent-soft);color:var(--ink);font:700 14px var(--body);border-radius:12px;padding:10px 14px;margin:8px 0 14px;text-align:center}
+.pvcard{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+.pvcard h3{margin:0 0 4px;font:700 18px var(--body)}
+.pvprice{font:700 34px var(--display);margin:2px 0}
+.pvprice small{font:400 14px var(--body);color:var(--muted)}
+.pvsum{display:flex;justify-content:space-between;padding:8px 0;font-size:15px;border-top:1px solid var(--line)}
+.pvsum:first-of-type{border-top:0}
+.pvsum b{font-variant-numeric:tabular-nums}
+.pvtable{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.pvtable td{padding:8px 0;border-top:1px solid var(--line)}
+.pvtable td:last-child{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.pvfine{font-size:12px;color:var(--muted);margin:8px 0 0}
+.dev{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:14px;padding:14px;margin-bottom:8px;font:600 16px var(--body)}
+.dev em{font-style:normal;font-size:12px;font-weight:700;color:var(--muted);background:var(--chip);padding:5px 10px;border-radius:99px}
 .crewchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .crewchips button{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px var(--body);padding:9px 14px;border-radius:99px;cursor:pointer}
 .crewchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -681,6 +699,11 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     <div class="wr-slide" id="wrslide"></div>
   </div>
 
+  <div class="acctpanel hidden" id="pvpanel" style="z-index:30" role="dialog" aria-modal="true" aria-label="Preview">
+    <button type="button" class="ap-back" id="pvback">&larr; Back</button>
+    <div id="pvbody"></div>
+  </div>
+
   <div class="acctpanel hidden" id="fview" style="z-index:30" role="dialog" aria-modal="true" aria-label="Friend profile">
     <button type="button" class="ap-back" id="fvback">&larr; Back</button>
     <div class="ap-hero"><div class="bigavatar" id="fvavatar"></div></div>
@@ -717,6 +740,10 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     </div>
     <h2>Your proof</h2>
     <div class="ap-stats" id="apstats"></div>
+    <h2>Previews</h2>
+    <div class="pvlist">
+      <button type="button" class="pvrow" data-pv="earn"><span>Earn-back</span><em>Preview</em></button>
+    </div>
     <h2>Appearance</h2>
     <div class="authtabs" id="themeseg" role="tablist" aria-label="Appearance">
       <button type="button" role="tab" data-t="system" aria-selected="true">System</button>
@@ -1152,7 +1179,7 @@ function openAccount(){
   renderAccount(); friendMsg(""); renderFriends(); loadFriends();
   $("acctpanel").classList.remove("hidden");
 }
-function closeAccount(){ $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); }
+function closeAccount(){ $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
 function processPhoto(file, cb){
   var url = URL.createObjectURL(file), img = new Image();
   img.onload = function(){
@@ -2004,6 +2031,36 @@ $("crewbox").addEventListener("click", function(e){
   }
 });
 $("managefriends").addEventListener("click", openAccount);
+
+/* Previews (mock-ups: nothing here charges money or connects a service) */
+function earnReport(){
+  var t = dayNum(today()), d = new Date(), ms = dayNum(ymd(new Date(d.getFullYear(), d.getMonth(), 1)));
+  var locGoals = S.goals.filter(function(g){ return g.proof && g.proof.type === "location"; });
+  var m = {goals:locGoals.map(function(g){ return {id:g.id, start:g.start, len:g.plan ? g.plan.length : 0, habit:!!g.habit}; }), log:S.log};
+  var r = memberWeek(m, ms, t), credit = r.sched ? Math.min(3, 3 * r.ver / r.sched) : 0;
+  return {goals:locGoals.length, sched:r.sched, ver:r.ver, credit:credit, month:d.toLocaleDateString(undefined, {month:"long"})};
+}
+function money(x){ return "$" + x.toFixed(2); }
+function renderEarn(){
+  var r = earnReport(), pct = r.sched ? Math.round(r.ver / r.sched * 100) : 0;
+  $("pvbody").innerHTML = '<h1>Earn-back</h1><p class="pvnote">Preview: no money is charged.</p>' +
+    '<div class="pvcard"><h3>Anchor Plus (sample plan)</h3><div class="pvprice">$7.99<small> / month</small></div><p class="sub" style="margin:0">Up to <b>$3.00</b> credit off next month. The more you show up and prove it, the less you pay.</p></div>' +
+    '<div class="pvcard"><h3>Your '+r.month+' so far</h3>' +
+      (r.goals ? '<div class="bar" aria-hidden="true"><i style="width:'+pct+'%"></i></div>' +
+        '<div class="pvsum"><span>Verified days</span><b>'+r.ver+'</b></div><div class="pvsum"><span>Scheduled days</span><b>'+r.sched+'</b></div>' +
+        '<div class="pvsum"><span>Credit earned so far</span><b>'+money(r.credit)+'</b></div><div class="pvsum"><span>Next month would be</span><b>'+money(7.99 - r.credit)+'</b></div>'
+      : '<p class="sub" style="margin:0">No goals use Location proof yet. Add a goal, choose Location as the proof, and verified check-ins will show up here.</p>') + '</div>' +
+    '<div class="pvcard"><h3>How credit works</h3><p class="sub" style="margin:0 0 6px">Credit = $3 &times; (verified days &divide; scheduled days). Only location-verified check-ins count. Self-reported check-ins earn nothing.</p>' +
+      '<table class="pvtable"><tr><td>Verified 0% of days</td><td>$0.00 off</td></tr><tr><td>Verified 50% of days</td><td>$1.50 off</td></tr><tr><td>Verified 100% of days</td><td>$3.00 off</td></tr></table>' +
+      '<p class="pvfine">Scheduled days are each day a Location goal of yours is active this month, counted through today (today counts once you check in).</p></div>' +
+    '<p class="pvnote">Preview: no money is charged. There is no billing, subscription or payment on this screen.</p>';
+}
+function openPreview(kind){
+  if(kind === "earn") renderEarn();
+  $("pvpanel").classList.remove("hidden");
+}
+$("pvback").addEventListener("click", function(){ $("pvpanel").classList.add("hidden"); });
+$("acctpanel").addEventListener("click", function(e){ var b = e.target.closest("button[data-pv]"); if(b) openPreview(b.dataset.pv); });
 
 /* Accounts */
 var authMode = "signin";
