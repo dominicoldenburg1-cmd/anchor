@@ -264,6 +264,16 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .pvfine{font-size:12px;color:var(--muted);margin:8px 0 0}
 .dev{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:14px;padding:14px;margin-bottom:8px;font:600 16px var(--body)}
 .dev em{font-style:normal;font-size:12px;font-weight:700;color:var(--muted);background:var(--chip);padding:5px 10px;border-radius:99px}
+.jh{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+.jhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.jhead b{font:700 17px var(--body);overflow-wrap:anywhere}
+.jhead span{font-size:13px;color:var(--muted);flex:none}
+.jstreak{margin:2px 0 8px;font-size:13px;color:var(--muted)}
+.jstreak b{color:var(--accent-text)}
+.jrow{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.jrow .fav{width:30px;height:30px;font-size:12px}
+.jrow .jn{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}
+.jrow .jstat{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .crewchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .crewchips button{border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px var(--body);padding:9px 14px;border-radius:99px;cursor:pointer}
 .crewchips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1938,6 +1948,52 @@ function crewForms(first){
     '<button type="submit" class="cbtn">Make crew</button></form>' +
     '<form class="crewform" id="crewjoin"><h3>Join with a code</h3><div class="row"><input id="crewcode" type="text" maxlength="6" placeholder="6-character code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button type="submit" class="cbtn">Join</button></div></form>';
 }
+function normHabit(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+function jointHabits(v){
+  var M = v.members.length, by = {};
+  v.members.forEach(function(m){
+    var seen = {};
+    m.goals.forEach(function(g){
+      var k = normHabit(g.goal); if(!k || seen[k]) return; seen[k] = 1;
+      (by[k] = by[k] || {name:g.goal, who:[]}).who.push({m:m, g:g});
+    });
+  });
+  var t = dayNum(today());
+  function done(entry, n){
+    var last = null, ver = false;
+    entry.m.log.forEach(function(e){ if(e.gid === entry.g.id && dayNum(ymd(new Date(e.ts))) === n){ last = e; if(e.v) ver = true; } });
+    return {ok:!!(last && counts(last.answer)), has:!!last, ver:ver};
+  }
+  function streakOf(entry){
+    var n = t; if(!done(entry, n).ok) n--;
+    var c = 0; while(c < 45 && done(entry, n).ok){ c++; n--; } return c;
+  }
+  return Object.keys(by).map(function(k){ return by[k]; }).filter(function(x){ return x.who.length >= 2; }).map(function(x){
+    var rows = x.who.map(function(e){ var d = done(e, t); return {m:e.m, today:d, streak:streakOf(e)}; });
+    var n = t; var allToday = rows.every(function(r){ return r.today.ok; });
+    if(!allToday) n--;
+    var cs = 0;
+    while(cs < 45){ var all = x.who.every(function(e){ return done(e, n).ok; }); if(!all) break; cs++; n--; }
+    return {name:x.name, rows:rows, all:x.who.length === M, count:x.who.length, crewStreak:cs, doneToday:rows.filter(function(r){ return r.today.ok; }).length};
+  }).sort(function(a,b){ return (b.all - a.all) || b.count - a.count || b.crewStreak - a.crewStreak; });
+}
+function jointHtml(v){
+  if(v.members.length < 2) return '<div class="empty">Invite someone with your code. Habits you all share show up here.</div>';
+  var all = jointHabits(v).filter(function(j){ return j.all; });
+  if(!all.length){
+    var some = jointHabits(v);
+    return '<div class="empty">No habit is shared by everyone yet. Give a goal the same name as the rest of your crew, like "Gym", and it shows up here.</div>' +
+      (some.length ? '<p class="cap" style="margin:8px 2px">Shared by some of you:</p>' + some.slice(0, 3).map(function(j){ return '<div class="lb"><div class="who"><b>'+esc(j.name)+'</b><small>'+j.count+' of '+v.members.length+' people</small></div></div>'; }).join("") : '');
+  }
+  return all.map(function(j){
+    return '<div class="jh"><div class="jhead"><b>'+esc(j.name)+'</b><span>'+j.doneToday+' of '+j.rows.length+' today</span></div>' +
+      '<p class="jstreak">'+(j.crewStreak ? '<b>'+j.crewStreak+(j.crewStreak === 1 ? " day" : " days")+'</b> in a row with everyone showing up' : 'No crew streak yet. Everyone showing up on the same day starts one.')+'</p>' +
+      j.rows.map(function(r){
+        var me = r.m.username === v.me;
+        return '<div class="jrow"><span class="fav">'+friendAvatar(r.m)+'</span><span class="jn">'+esc(r.m.name || r.m.username)+(me ? " (you)" : "")+'</span><span class="jstat">'+(r.streak ? r.streak + (r.streak >= 45 ? "+" : "") + "d" : "")+'</span><i class="hd '+(r.today.ok ? "Yes" : "")+(r.today.ver ? " vf" : "")+'" aria-label="'+(r.today.ok ? "showed up today" : "not yet today")+'"></i></div>';
+      }).join("") + '</div>';
+  }).join("");
+}
 function crewActivity(v){
   var since = Date.now() - 7 * 86400000, items = {}, mine = v.me;
   v.members.forEach(function(m){
@@ -1978,6 +2034,7 @@ function renderCrews(){
         var me = r.m.username === v.me;
         return '<div class="lb'+(me ? " me" : "")+'"><span class="rk">'+(i + 1)+'</span><span class="fav">'+friendAvatar(r.m)+'</span><div class="who"><b>'+esc(r.m.name || r.m.username)+(me ? " (you)" : "")+'</b><small>'+(r.sched ? r.done + " of " + r.sched + " days" : "No goals scheduled yet")+(r.ver ? ' &middot; <span class="vtag">✓ '+r.ver+' verified</span>' : '')+'</small></div><span class="pc">'+r.pct+'%</span></div>';
       }).join("") +
+      '<h2>Joint habits</h2>' + jointHtml(v) +
       '<h2>Activity</h2>' + crewActivity(v);
   }
   html += '<p class="cap" style="text-align:center;margin-top:16px">' + (LEAVEARM ? '<button type="button" class="cbtn warn" data-crewact="leave">Tap again to leave '+esc(cur.name)+'</button> <button type="button" class="linkbtn" data-crewact="cancel">Keep me in</button>' : '<button type="button" class="linkbtn" data-crewact="leave">Leave this crew</button>') + '</p>';
