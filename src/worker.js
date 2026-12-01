@@ -145,6 +145,17 @@ async function me(request, env) {
   return json({ username: u.username, name: u.name || "", pic: u.pic || "", created: u.created, state });
 }
 
+// Owner-only: the OWNER_USERNAME variable if set, otherwise the first account ever created.
+async function adminUsers(request, env) {
+  const u = await currentUser(request, env);
+  if (!u) return json({ error: "unauthorized" }, 401);
+  let owner = (env.OWNER_USERNAME || "").toLowerCase().trim();
+  if (!owner) { const f = await env.DB.prepare("SELECT username FROM users ORDER BY id ASC LIMIT 1").first(); owner = f ? f.username : ""; }
+  if (u.username.toLowerCase() !== owner) return json({ error: "forbidden" }, 403);
+  const rows = await env.DB.prepare("SELECT u.username, u.name, u.created, s.updated FROM users u LEFT JOIN states s ON s.user_id = u.id ORDER BY u.created DESC").all();
+  return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, active: r.updated || null })) });
+}
+
 async function putState(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ error: "unauthorized" }, 401);
@@ -501,7 +512,7 @@ export default {
       }
 
       const accountRoutes = {
-        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/state": "PUT", "/api/profile": "PUT",
+        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/admin/users": "GET", "/api/state": "PUT", "/api/profile": "PUT",
         "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST", "/api/crews/habit/add": "POST", "/api/crews/habit/remove": "POST",
         "/api/friends": "GET", "/api/friends/lookup": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
       };
@@ -513,6 +524,7 @@ export default {
         if (path === "/api/login") return await login(request, env);
         if (path === "/api/logout") return await logout(request, env);
         if (path === "/api/me") return await me(request, env);
+        if (path === "/api/admin/users") return await adminUsers(request, env);
         if (path === "/api/profile") return await putProfile(request, env);
         if (path.indexOf("/api/friends") === 0) return await friendsRoute(path, request, env);
         if (path.indexOf("/api/crews") === 0) return await crewsRoute(path, request, env);

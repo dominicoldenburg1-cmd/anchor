@@ -764,6 +764,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <div class="qrrow"><button type="button" class="fbtn alt qb" id="myqr">My QR code</button><button type="button" class="fbtn alt qb" id="scanqr">Scan a QR code</button></div>
       <p class="fmsg hidden" id="friendmsg" role="status"></p>
       <div id="friendlists"></div>
+      <button type="button" class="fbtn alt hidden" id="adminbtn" style="width:100%;margin-top:10px">All users (owner)</button>
     </div>
     <h2>Your proof</h2>
     <div class="ap-stats" id="apstats"></div>
@@ -1205,6 +1206,8 @@ function viewFriend(u){
 function openAccount(){
   $("apname").value = (S.profile && S.profile.name) || "";
   renderAccount(); friendMsg(""); renderFriends(); loadFriends();
+  $("adminbtn").classList.add("hidden");
+  fetch("/api/admin/users").then(function(r){ if(r.ok) $("adminbtn").classList.remove("hidden"); }).catch(function(){});
   $("acctpanel").classList.remove("hidden");
 }
 function closeAccount(){ closeQr(); $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
@@ -2217,6 +2220,15 @@ function startScan(){
     openQrPanel('<h1>Camera unavailable</h1><p class="sub">' + (denied ? "Camera access is blocked. To allow it, open iPhone Settings, find Safari (or Anchor), and turn Camera on. You can also open your Camera app and point it at the code, or add your friend by username." : "Couldn't start the camera. You can open your Camera app and point it at the code, or add your friend by username.") + '</p><button type="button" class="cbtn" id="qrdone">Done</button>');
   });
 }
+$("adminbtn").addEventListener("click", function(){
+  openQrPanel('<p class="sub">Loading...</p>');
+  fetch("/api/admin/users").then(function(r){ return r.ok ? r.json() : Promise.reject(); }).then(function(j){
+    var d = function(t){ return t ? new Date(t).toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}) : "never"; };
+    openQrPanel('<h1>All users ('+j.users.length+')</h1>' + j.users.map(function(u){
+      return '<div class="frow"><div style="flex:1;min-width:0"><b>'+esc(u.name || u.username)+'</b><div class="sub" style="margin:0">@'+esc(u.username)+' &middot; joined '+d(u.created)+' &middot; last saved '+d(u.active)+'</div></div></div>';
+    }).join(""));
+  }).catch(function(){ openQrPanel('<p class="sub">Not available.</p>'); });
+});
 $("myqr").addEventListener("click", showMyQr);
 $("scanqr").addEventListener("click", startScan);
 $("qrback").addEventListener("click", closeQr);
