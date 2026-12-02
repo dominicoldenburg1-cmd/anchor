@@ -246,6 +246,8 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn{width:100%;border:0;background:var(--accent);color:#fff;font:700 17px var(--body);border-radius:14px;padding:14px 16px;min-height:72px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .addbtn span{font-size:26px;line-height:1;font-weight:500}
 .addbtn:active{transform:scale(.99)}
+.cmprow{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;font-size:15px}.cmprow input{margin-top:4px}.cmprow small{display:block;color:var(--sub,#6b7280);font-size:12px;margin-top:2px}
+.simtag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#FDE68A;color:#78350F}
 .qrrow{display:flex;gap:8px;margin:0 0 8px}
 .qb{flex:1;padding:12px 8px}
 .qrbox{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
@@ -764,6 +766,8 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <div class="qrrow"><button type="button" class="fbtn alt qb" id="myqr">My QR code</button><button type="button" class="fbtn alt qb" id="scanqr">Scan a QR code</button></div>
       <p class="fmsg hidden" id="friendmsg" role="status"></p>
       <div id="friendlists"></div>
+      <label class="cmprow"><input type="checkbox" id="cmpdemo"> <span>Include simulated users in comparisons<small>Simulated users are made-up demo accounts. Comparisons that use them are labeled.</small></span></label>
+      <button type="button" class="fbtn alt hidden" id="cmpbtn" style="width:100%;margin-top:10px">Compare (owner test)</button>
       <button type="button" class="fbtn alt hidden" id="factsbtn" style="width:100%;margin-top:10px">Review facts (owner test)</button>
       <button type="button" class="fbtn alt hidden" id="adminbtn" style="width:100%;margin-top:10px">All users (owner)</button>
     </div>
@@ -1207,8 +1211,9 @@ function viewFriend(u){
 function openAccount(){
   $("apname").value = (S.profile && S.profile.name) || "";
   renderAccount(); friendMsg(""); renderFriends(); loadFriends();
-  $("adminbtn").classList.add("hidden"); $("factsbtn").classList.add("hidden");
-  fetch("/api/admin/users").then(function(r){ if(r.ok){ $("adminbtn").classList.remove("hidden"); $("factsbtn").classList.remove("hidden"); } }).catch(function(){});
+  $("cmpdemo").checked = !!(S.profile && S.profile.compareDemo);
+  $("cmpbtn").classList.add("hidden"); $("adminbtn").classList.add("hidden"); $("factsbtn").classList.add("hidden");
+  fetch("/api/admin/users").then(function(r){ if(r.ok){ $("adminbtn").classList.remove("hidden"); $("factsbtn").classList.remove("hidden"); $("cmpbtn").classList.remove("hidden"); } }).catch(function(){});
   $("acctpanel").classList.remove("hidden");
 }
 function closeAccount(){ closeQr(); $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
@@ -2277,11 +2282,25 @@ $("adminbtn").addEventListener("click", function(){
   fetch("/api/admin/users").then(function(r){ return r.ok ? r.json() : Promise.reject(); }).then(function(j){
     var d = function(t){ return t ? new Date(t).toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}) : "never"; };
     openQrPanel('<h1>All users ('+j.users.length+')</h1>' + j.users.map(function(u){
-      return '<div class="frow"><div style="flex:1;min-width:0"><b>'+esc(u.name || u.username)+'</b><div class="sub" style="margin:0">@'+esc(u.username)+' &middot; joined '+d(u.created)+' &middot; last saved '+d(u.active)+'</div></div></div>';
+      return '<div class="frow"><div style="flex:1;min-width:0"><b>'+esc(u.name || u.username)+'</b>'+(u.demo ? ' <span class="simtag">Simulated</span>' : '')+'<div class="sub" style="margin:0">@'+esc(u.username)+' &middot; joined '+d(u.created)+' &middot; last saved '+d(u.active)+'</div></div></div>';
     }).join(""));
   }).catch(function(){ openQrPanel('<p class="sub">Not available.</p>'); });
 });
 $("factsbtn").addEventListener("click", function(){ showFacts("week"); });
+$("cmpdemo").addEventListener("change", function(){ S.profile = S.profile || {}; S.profile.compareDemo = this.checked; save(); });
+$("cmpbtn").addEventListener("click", function(){
+  openQrPanel('<p class="sub">Comparing...</p>');
+  fetch("/api/compare?demo=" + (S.profile && S.profile.compareDemo ? "1" : "0")).then(function(r){ return r.ok ? r.json() : Promise.reject(); }).then(function(j){
+    var rows = j.comparisons.map(function(c){
+      var g = S.goals.filter(function(x){ return x.id === c.goalId; })[0], nm = g ? g.goal : "Goal";
+      if(!c.available) return '<div class="frow"><div><b>'+esc(nm)+'</b><div class="sub" style="margin:0">Not enough people yet to compare (needs '+c.minCohort+').</div></div></div>';
+      return '<div class="frow"><div><b>'+esc(nm)+'</b>' + (c.simulated ? ' <span class="simtag">Simulated users</span>' : '') +
+        '<div class="sub" style="margin:0">Compared with '+c.cohortSize+' people working on '+esc(c.category)+(c.widened ? ' and related goals' : '')+', first '+c.weeks+' week'+(c.weeks > 1 ? 's' : '')+': median '+c.medianPct+'%, you '+c.myPct+'%, ahead of '+c.percentile+'% of them. Median check-in days '+c.medianDays+', yours '+c.myDays+'.' +
+        (c.simulated ? ' ' + c.simulatedCount + ' of the '+c.cohortSize+' are simulated.' : '') + '</div></div></div>';
+    }).join("");
+    openQrPanel('<h1>Comparison (test)</h1><p class="sub">'+(j.includeDemo ? 'Including simulated users.' : 'Real users only.')+' Needs at least '+j.minCohort+' matching people.</p>' + (rows || '<p class="sub">No goals with a start date yet.</p>'));
+  }).catch(function(){ openQrPanel('<p class="sub">Not available.</p>'); });
+});
 $("myqr").addEventListener("click", showMyQr);
 $("scanqr").addEventListener("click", startScan);
 $("qrback").addEventListener("click", closeQr);

@@ -1,3 +1,5 @@
+import { seedDemo, resetDemo } from "./demo.js";
+import { updateCohort, compare } from "./cohort.js";
 // Serves the app from /public (ASSETS binding) and provides the API:
 //   POST /api/signup, /api/login, /api/logout, GET /api/me, PUT /api/state  (accounts, need the D1 binding "DB")
 //   POST /api/plan                                                           (AI plan maker, needs ANTHROPIC_API_KEY)
@@ -48,10 +50,13 @@ function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crews (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, code TEXT UNIQUE NOT NULL, spot TEXT, owner INTEGER NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crew_members (crew_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined INTEGER NOT NULL, PRIMARY KEY (crew_id, user_id))"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crew_habits (id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id INTEGER NOT NULL, name TEXT NOT NULL, created_by INTEGER NOT NULL, created INTEGER NOT NULL)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS goal_cohort (user_id INTEGER NOT NULL, goal_id TEXT NOT NULL, category TEXT NOT NULL, difficulty TEXT NOT NULL, plan_days INTEGER NOT NULL, start TEXT NOT NULL, weeks TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, goal_id))"),
+      env.DB.prepare("CREATE INDEX IF NOT EXISTS goal_cohort_cat ON goal_cohort (category, plan_days)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS cheers (crew_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, ts INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (crew_id, from_user, to_user, ts))"),
     ]).then(async () => {
       // Older databases were created without these columns; adding them again is harmless.
-      for (const col of ["name TEXT", "pic TEXT"]) {
+      for (const col of ["name TEXT", "pic TEXT", "is_demo INTEGER NOT NULL DEFAULT 0", "cmp_out INTEGER NOT NULL DEFAULT 0"]) {
         try { await env.DB.prepare("ALTER TABLE users ADD COLUMN " + col).run(); } catch (e) { /* already there */ }
       }
     }).catch((e) => { schemaReady = null; throw e; });
@@ -101,6 +106,7 @@ async function signup(request, env) {
   const username = cleanUsername(b.username), password = String(b.password || ""), name = String(b.name || "").trim().slice(0, 30);
   if (!name) return json({ error: "name", message: "Add your name." }, 400);
   if (!/^[a-z0-9_]{3,20}$/.test(username)) return json({ error: "username", message: "Usernames are 3 to 20 letters, numbers or underscores." }, 400);
+  if (username.startsWith("demo_")) return json({ error: "username", message: "That username is reserved." }, 400);
   if (password.length < 8 || password.length > 100) return json({ error: "password", message: "Passwords need at least 8 characters." }, 400);
   const exists = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
   if (exists) return json({ error: "taken", message: "That username is taken." }, 409);
@@ -120,8 +126,8 @@ async function login(request, env) {
   const username = cleanUsername(b.username), password = String(b.password || "");
   const bad = json({ error: "credentials", message: "Wrong username or password." }, 401);
   if (!username || !password || password.length > 100) return bad;
-  const u = await env.DB.prepare("SELECT id, salt, hash FROM users WHERE username = ?").bind(username).first();
-  if (!u) { await hashPassword(password, crypto.getRandomValues(new Uint8Array(16))); return bad; }
+  const u = await env.DB.prepare("SELECT id, salt, hash, is_demo FROM users WHERE username = ?").bind(username).first();
+  if (!u || u.is_demo) { await hashPassword(password, crypto.getRandomValues(new Uint8Array(16))); return bad; }
   const hash = await hashPassword(password, fromHex(u.salt));
   if (!sameString(hash, u.hash)) return bad;
   const token = await createSession(env, u.id);
@@ -152,8 +158,44 @@ async function adminUsers(request, env) {
   let owner = (env.OWNER_USERNAME || "").toLowerCase().trim();
   if (!owner) { const f = await env.DB.prepare("SELECT username FROM users ORDER BY id ASC LIMIT 1").first(); owner = f ? f.username : ""; }
   if (u.username.toLowerCase() !== owner) return json({ error: "forbidden" }, 403);
-  const rows = await env.DB.prepare("SELECT u.username, u.name, u.created, s.updated FROM users u LEFT JOIN states s ON s.user_id = u.id ORDER BY u.created DESC").all();
-  return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, active: r.updated || null })) });
+  const rows = await env.DB.prepare("SELECT u.username, u.name, u.created, u.is_demo, s.updated FROM users u LEFT JOIN states s ON s.user_id = u.id ORDER BY u.created DESC").all();
+  return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, demo: !!r.is_demo, active: r.updated || null })) });
+}
+
+function secretOk(request, env) {
+  const given = request.headers.get("x-admin-secret") || "";
+  return !!env.DEMO_ADMIN_SECRET && given.length > 0 && given.length < 200 && sameString(given, env.DEMO_ADMIN_SECRET);
+}
+async function demoAdmin(path, request, env) {
+  if (!env.DEMO_ADMIN_SECRET) return json({ error: "not_found" }, 404);        // looks like it doesn't exist until a secret is set
+  if (!secretOk(request, env)) return json({ error: "forbidden" }, 403);
+  let b = {}; try { b = await request.json(); } catch (e) {}
+  if (path === "/api/admin/demo/reset") return json(await resetDemo(env));
+  if (path === "/api/admin/settings") {
+    if (b.min_cohort !== undefined) {
+      const n = parseInt(b.min_cohort, 10);
+      if (!(n >= 2 && n <= 500)) return json({ error: "bad_request", message: "min_cohort must be 2 to 500." }, 400);
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('min_cohort', ?)").bind(String(n)),
+        env.DB.prepare("DELETE FROM app_settings WHERE key = 'min_cohort_from_demo'"),
+      ]);
+    }
+    const rows = (await env.DB.prepare("SELECT key, value FROM app_settings").all()).results || [];
+    return json({ settings: Object.fromEntries(rows.map((r) => [r.key, r.value])) });
+  }
+  let friendUsername = b.friendUsername ? cleanUsername(b.friendUsername) : "";
+  if (friendUsername) {
+    const f = await env.DB.prepare("SELECT id FROM users WHERE username = ? AND is_demo = 0").bind(friendUsername).first();
+    if (!f) return json({ error: "not_found", message: "No real user with that username." }, 404);
+  }
+  return json(await seedDemo(env, { seed: b.seed === undefined ? undefined : Number(b.seed), part: Number(b.part) || 1, parts: Number(b.parts) || 1, friendUsername, friendCount: Number(b.friendCount) || 8, minCohort: Number(b.minCohort) || 15 }));
+}
+async function compareRoute(request, env) {
+  const u = await currentUser(request, env);
+  if (!u) return json({ error: "unauthorized" }, 401);
+  const row = await env.DB.prepare("SELECT json FROM states WHERE user_id = ?").bind(u.id).first();
+  if (row) { try { await updateCohort(env, u.id, row.json); } catch (e) {} }     // make sure my own numbers are current
+  return json(await compare(env, u, new URL(request.url).searchParams.get("demo") === "1"));
 }
 
 async function putState(request, env) {
@@ -166,6 +208,7 @@ async function putState(request, env) {
   await env.DB.prepare(
     "INSERT INTO states (user_id, json, updated) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json, updated = excluded.updated"
   ).bind(u.id, text, Date.now()).run();
+  try { await updateCohort(env, u.id, text); } catch (e) { /* comparison data is best-effort; saving must not fail */ }
   return json({ ok: true });
 }
 
@@ -232,7 +275,7 @@ async function friendsRoute(path, request, env) {
   if (path === "/api/friends/lookup") {
     // Name and photo only, so a scanned code can be confirmed before a request is sent.
     const uname = cleanUsername(new URL(request.url).searchParams.get("username"));
-    const t = uname ? await env.DB.prepare("SELECT username, name, pic FROM users WHERE username = ?").bind(uname).first() : null;
+    const t = uname ? await env.DB.prepare("SELECT username, name, pic FROM users WHERE username = ? AND is_demo = 0").bind(uname).first() : null;
     if (!t) return json({ error: "not_found", message: "No one has that username." }, 404);
     return json({ username: t.username, name: t.name || "", pic: t.pic || "" });
   }
@@ -264,7 +307,9 @@ async function friendsRoute(path, request, env) {
 
   let b; try { b = await request.json(); } catch (e) { return json({ error: "bad_request", message: "Something went wrong. Try again." }, 400); }
   const username = cleanUsername(b.username);
-  const t = username ? await env.DB.prepare("SELECT id, username FROM users WHERE username = ?").bind(username).first() : null;
+  const t = username ? await env.DB.prepare("SELECT id, username, is_demo FROM users WHERE username = ?").bind(username).first() : null;
+  // Simulated accounts can't be found or added by real users.
+  if (t && t.is_demo && path !== "/api/friends/remove") return json({ error: "not_found", message: "No one has that username." }, 404);
 
   if (path === "/api/friends/add") {
     if (!t) return json({ error: "not_found", message: "No one has that username." }, 404);
@@ -512,7 +557,7 @@ export default {
       }
 
       const accountRoutes = {
-        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/admin/users": "GET", "/api/state": "PUT", "/api/profile": "PUT",
+        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/admin/users": "GET", "/api/compare": "GET", "/api/admin/demo/seed": "POST", "/api/admin/demo/reset": "POST", "/api/admin/settings": "POST", "/api/state": "PUT", "/api/profile": "PUT",
         "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST", "/api/crews/habit/add": "POST", "/api/crews/habit/remove": "POST",
         "/api/friends": "GET", "/api/friends/lookup": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
       };
@@ -525,6 +570,8 @@ export default {
         if (path === "/api/logout") return await logout(request, env);
         if (path === "/api/me") return await me(request, env);
         if (path === "/api/admin/users") return await adminUsers(request, env);
+        if (path === "/api/compare") return await compareRoute(request, env);
+        if (path.indexOf("/api/admin/") === 0) return await demoAdmin(path, request, env);
         if (path === "/api/profile") return await putProfile(request, env);
         if (path.indexOf("/api/friends") === 0) return await friendsRoute(path, request, env);
         if (path.indexOf("/api/crews") === 0) return await crewsRoute(path, request, env);
