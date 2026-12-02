@@ -125,6 +125,7 @@ export async function compare(env, me, includeDemo) {
       goalId: row.goal_id, category: row.category, available: true, widened: !!widened, weeks: k, minCohort: min,
       cohortSize: found.length, medianPct: Math.round(median(pcts)), myPct: Math.round(my.pct),
       percentile: Math.round(100 * (below + 0.5 * eq) / found.length), medianDays: Math.round(median(found.map((x) => x.st.days)) * 10) / 10, myDays: my.days,
+      daysRank: (() => { const rank = 1 + found.filter((x) => x.st.days > my.days).length, outOf = found.length + 1; return { rank, outOf, highlight: rank <= 3 || rank / outOf <= 0.1 }; })(),
       simulated: demoCount > 0, simulatedCount: demoCount,
     });
   }

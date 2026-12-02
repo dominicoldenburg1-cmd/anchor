@@ -15,7 +15,14 @@ export function cleanFacts(v, depth = 0) {
   return null;
 }
 
-const numTokens = (text) => (String(text).match(/\d[\d,]*(?:\.\d+)?/g) || []).map((t) => t.replace(/,/g, ""));
+const WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20, thirty: 30,
+  second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+// Digits and number words both count, so "third most" can't slip through when the rank isn't 3.
+const numTokens = (text) => {
+  const s = String(text), out = (s.match(/\d[\d,]*(?:\.\d+)?/g) || []).map((t) => t.replace(/,/g, ""));
+  for (const m of s.toLowerCase().match(/[a-z]+/g) || []) if (WORDS[m]) out.push(String(WORDS[m]));
+  return out;
+};
 export function allowedNumbers(facts) {
   const set = new Set(["1"]);
   (function walk(v) {

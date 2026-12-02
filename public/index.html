@@ -1927,7 +1927,7 @@ function weekSlides(r){
 }
 /* AI-written pages. If anything fails, the existing pages are shown and nothing says so. */
 var WAI_NOTICE = "Your goals and check-ins are sent to an AI service to write this.";
-function wrCacheKey(kind){ return "anchor-wai-" + USER + "-" + kind + "-" + (kind === "month" ? monthWindow().key : weekWindow().key); }
+function wrCacheKey(kind){ return "anchor-wai2-" + USER + "-" + kind + "-" + (kind === "month" ? monthWindow().key : weekWindow().key); }
 function fetchWrappedAI(kind){
   var key = kind === "month" ? monthWindow().key : weekWindow().key, ck = wrCacheKey(kind);
   try{ var c = JSON.parse(localStorage.getItem(ck) || "null"); if(c && c.ai && c.ai.headline && c.facts) return Promise.resolve(c); }catch(e){}
@@ -1952,6 +1952,8 @@ function aiSlides(ai, facts){
   var wrap = function(arr){ return arr.map(function(s){ return '<div class="wr-ai">' + s + '</div>'; }); };
   var notice = '<p class="wr-note">'+WAI_NOTICE+'</p>';
   intro.push('<p class="wr-k">Your '+k+' in a sentence</p><h2>'+esc(ai.headline)+'</h2>'+notice);
+  var hl = reviewHighlights(facts);
+  if(hl.length) intro.push('<p class="wr-k">Highlights</p><div class="wr-list">'+hl.map(function(t){ return '<div>'+esc(t)+'</div>'; }).join("")+'</div>');
   if(!ai.minimal){
     (ai.goals || []).forEach(function(g){
       var f = facts.goals.filter(function(x){ return String(x.id) === g.id; })[0]; if(!f) return;
@@ -1971,6 +1973,21 @@ function aiSlides(ai, facts){
   }
   rest.push('<p class="wr-k">Next '+k+'</p><h2>'+esc(ai.next_step)+'</h2>');
   return {intro:wrap(intro), rest:wrap(rest)};
+}
+/* Highlights are built in code from the facts, so every number and rank is real. Only good news is listed. */
+function ordWord(n){ var w = ["","first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"]; return n >= 1 && n <= 10 ? w[n] : n + "th"; }
+function reviewHighlights(f){
+  var out = [];
+  f.goals.forEach(function(g){
+    if(!g.checkins) return;
+    var cp = g.compare, rk = cp && cp.available && cp.daysRank;
+    if(rk && rk.highlight) out.push({p:1, t:(rk.rank === 1 ? "Most" : ordWord(rk.rank).charAt(0).toUpperCase() + ordWord(rk.rank).slice(1) + " most") + " check-in days on " + g.name + ", out of " + rk.outOf + (cp.sample ? " in the sample group" : " people") + " working on " + cp.category});
+    if(g.streakIsPersonalBest) out.push({p:2, t:"Your longest streak yet on " + g.name + ": " + g.streakNow + " days"});
+    [10,25,50,100,200].forEach(function(mk){ if(g.checkinsBeforePeriod < mk && g.allTimeCheckins >= mk) out.push({p:3, t:"Check-in number " + mk + " on " + g.name}); });
+    if(g.scheduledDays >= 3 && g.daysDone >= g.scheduledDays) out.push({p:4, t:"Every scheduled day on " + g.name});
+    if(g.previousPeriodCheckins > 0 && g.checkins > g.previousPeriodCheckins) out.push({p:5, t:g.name + ": up from " + g.previousPeriodCheckins + " to " + g.checkins + " check-ins"});
+  });
+  return out.sort(function(a, b){ return a.p - b.p; }).slice(0, 5).map(function(x){ return x.t; });
 }
 function loadingSlide(){ return '<div class="wr-spin"></div><h2>Writing your review...</h2><p>This takes a few seconds.</p>'; }
 function drawWr(){
@@ -2037,18 +2054,21 @@ function reviewFacts(kind, feed, cmp){
     var planLen = g.plan && g.plan.length ? g.plan.length : 0;
     var firstN = Math.max(sN, gs === null ? sN : gs), lastN = Math.min(eN, planLen && !g.habit && gs !== null ? gs + planLen - 1 : eN);
     var sched = Math.max(0, lastN - firstN + 1), done = Object.keys(doneDays).length;
+    var allE = S.log.filter(function(e){ return e.gid === g.id; }), pS = kind === "month" ? w.prevStart : sN - 7, pE = kind === "month" ? w.prevEnd : sN - 1;
+    var dN = function(e){ return dayNum(ymd(new Date(e.ts))); };
+    var prevC = allE.filter(function(e){ var n2 = dN(e); return n2 >= pS && n2 <= pE; }).length, beforeC = allE.filter(function(e){ return dN(e) < sN; }).length;
     var m = dayMap(g.id), run = 0, n = eN; if(!counts(m[keyFromNum(n)])) n--; while(counts(m[keyFromNum(n)])){ run++; n--; }
     var all = S.log.filter(function(e){ return e.gid === g.id; }), lastTs = all.length ? Math.max.apply(null, all.map(function(e){ return e.ts; })) : null;
     goals.push({id:g.id, name:g.goal, why:g.why || null, partlyMeans:g.partly || null, habit:!!g.habit, verified:!!(g.proof && g.proof.type === "location"),
       planDay:planLen && gs !== null ? Math.min(planLen, Math.max(1, eN - gs + 1)) : null, planDays:planLen || null,
       yes:c.Yes, partly:c.Partly, no:c.No, checkins:es.length, completionPct:es.length ? Math.round(sum / es.length * 100) : 0,
       daysDone:done, scheduledDays:sched, onPace:sched > 0 && done / sched >= 0.6,
-      streakNow:run, streakBest:bestStreak(g.id), daysSinceLastCheckin:lastTs === null ? null : Math.max(0, nowN - dayNum(ymd(new Date(lastTs)))),
+      streakNow:run, streakBest:bestStreak(g.id), streakIsPersonalBest:run >= 3 && run >= bestStreak(g.id), allTimeCheckins:allE.length, checkinsBeforePeriod:beforeC, previousPeriodCheckins:prevC, daysSinceLastCheckin:lastTs === null ? null : Math.max(0, nowN - dayNum(ymd(new Date(lastTs)))),
       bestWeekday:byDow[bd] ? DOW[bd] : null,
       compare:(function(){
         var c = cmp && cmp.comparisons ? cmp.comparisons.filter(function(x){ return String(x.goalId) === String(g.id); })[0] : null;
         if(!c || !c.available) return {available:false};
-        return {available:true, category:c.category, cohortSize:c.cohortSize, medianPct:c.medianPct, yourPct:c.myPct, percentile:c.percentile, weeks:c.weeks, relatedCategories:!!c.widened, sample:!!c.simulated};
+        return {available:true, category:c.category, cohortSize:c.cohortSize, medianPct:c.medianPct, yourPct:c.myPct, percentile:c.percentile, daysRank:c.daysRank || null, weeks:c.weeks, relatedCategories:!!c.widened, sample:!!c.simulated};
       })()});
   });
   var mine = r.days.filter(function(d){ return counts(d.a); }).length;
