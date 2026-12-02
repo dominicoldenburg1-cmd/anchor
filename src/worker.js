@@ -1,5 +1,6 @@
 import { seedDemo, resetDemo } from "./demo.js";
 import { updateCohort, compare } from "./cohort.js";
+import { cleanFacts, isMinimal, buildPrompt, validate } from "./wrapped.js";
 // Serves the app from /public (ASSETS binding) and provides the API:
 //   POST /api/signup, /api/login, /api/logout, GET /api/me, PUT /api/state  (accounts, need the D1 binding "DB")
 //   POST /api/plan                                                           (AI plan maker, needs ANTHROPIC_API_KEY)
@@ -52,6 +53,7 @@ function ensureSchema(env) {
       env.DB.prepare("CREATE TABLE IF NOT EXISTS crew_habits (id INTEGER PRIMARY KEY AUTOINCREMENT, crew_id INTEGER NOT NULL, name TEXT NOT NULL, created_by INTEGER NOT NULL, created INTEGER NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS goal_cohort (user_id INTEGER NOT NULL, goal_id TEXT NOT NULL, category TEXT NOT NULL, difficulty TEXT NOT NULL, plan_days INTEGER NOT NULL, start TEXT NOT NULL, weeks TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, goal_id))"),
       env.DB.prepare("CREATE INDEX IF NOT EXISTS goal_cohort_cat ON goal_cohort (category, plan_days)"),
+      env.DB.prepare("CREATE TABLE IF NOT EXISTS wrapped_cache (user_id INTEGER NOT NULL, kind TEXT NOT NULL, period_key TEXT NOT NULL, json TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (user_id, kind, period_key))"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"),
       env.DB.prepare("CREATE TABLE IF NOT EXISTS cheers (crew_id INTEGER NOT NULL, from_user INTEGER NOT NULL, to_user INTEGER NOT NULL, ts INTEGER NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (crew_id, from_user, to_user, ts))"),
     ]).then(async () => {
@@ -152,12 +154,15 @@ async function me(request, env) {
 }
 
 // Owner-only: the OWNER_USERNAME variable if set, otherwise the first account ever created.
+async function isOwner(env, u) {
+  let owner = (env.OWNER_USERNAME || "").toLowerCase().trim();
+  if (!owner) { const f = await env.DB.prepare("SELECT username FROM users WHERE is_demo = 0 ORDER BY id ASC LIMIT 1").first(); owner = f ? f.username : ""; }
+  return u.username.toLowerCase() === owner;
+}
 async function adminUsers(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ error: "unauthorized" }, 401);
-  let owner = (env.OWNER_USERNAME || "").toLowerCase().trim();
-  if (!owner) { const f = await env.DB.prepare("SELECT username FROM users ORDER BY id ASC LIMIT 1").first(); owner = f ? f.username : ""; }
-  if (u.username.toLowerCase() !== owner) return json({ error: "forbidden" }, 403);
+  if (!(await isOwner(env, u))) return json({ error: "forbidden" }, 403);
   const rows = await env.DB.prepare("SELECT u.username, u.name, u.created, u.is_demo, s.updated FROM users u LEFT JOIN states s ON s.user_id = u.id ORDER BY u.created DESC").all();
   return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, sample: !!r.is_demo, active: r.updated || null })) });
 }
@@ -190,6 +195,48 @@ async function demoAdmin(path, request, env) {
   }
   return json(await seedDemo(env, { seed: b.seed === undefined ? undefined : Number(b.seed), part: Number(b.part) || 1, parts: Number(b.parts) || 1, friendUsername, friendCount: Number(b.friendCount) || 8, minCohort: Number(b.minCohort) || 15 }));
 }
+async function askClaude(env, prompt) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 28000);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", signal: ctl.signal,
+      headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: MODEL, max_tokens: 1800, messages: [{ role: "user", content: prompt }] }),
+    });
+    if (!res.ok) return { error: "upstream", status: res.status };
+    const data = await res.json();
+    return { text: (data.content || []).map((b) => b.text || "").join("") };
+  } catch (e) { return { error: "upstream" }; } finally { clearTimeout(timer); }
+}
+
+async function wrappedRoute(request, env) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "not_configured" }, 501);
+  const u = await currentUser(request, env);
+  if (!u) return json({ error: "unauthorized" }, 401);
+  const raw = await request.text();
+  if (raw.length > 40000) return json({ error: "too_big" }, 413);
+  let b; try { b = JSON.parse(raw); } catch (e) { return json({ error: "bad_request" }, 400); }
+  const kind = b.kind === "month" ? "month" : "week", key = String(b.key || "");
+  if (!/^\d{4}-\d\d(-\d\d)?$/.test(key) || !b.facts || typeof b.facts !== "object") return json({ error: "bad_request" }, 400);
+  const force = b.force === true && (await isOwner(env, u));
+  const hit = await env.DB.prepare("SELECT json FROM wrapped_cache WHERE user_id = ? AND kind = ? AND period_key = ?").bind(u.id, kind, key).first();
+  if (hit && !force) { try { return json({ ...JSON.parse(hit.json), cached: true }); } catch (e) {} }
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM wrapped_cache WHERE user_id = ? AND created > ?").bind(u.id, Date.now() - 86400000).first();
+  if (recent && recent.n >= 6 && !force) return json({ error: "rate_limited" }, 429);
+
+  const facts = cleanFacts(b.facts), minimal = isMinimal(facts), prompt = buildPrompt(facts, minimal);
+  let result = null, last = null;
+  for (let attempt = 0; attempt < 2 && !result; attempt++) {       // one retry if the text breaks a rule
+    const r = await askClaude(env, prompt + (attempt ? "\n\nYour previous answer broke a rule (" + (last && last.error) + (last && last.detail ? ": " + last.detail : "") + "). Use only numbers that appear in the facts." : ""));
+    if (r.error) return json({ error: r.error }, 502);
+    const v = validate(r.text, facts, minimal);
+    if (v.ok) result = v.ok; else last = v;
+  }
+  if (!result) return json({ error: "invalid", detail: last && last.error }, 502);
+  await env.DB.prepare("INSERT OR REPLACE INTO wrapped_cache (user_id, kind, period_key, json, created) VALUES (?, ?, ?, ?, ?)").bind(u.id, kind, key, JSON.stringify(result), Date.now()).run();
+  return json(result);
+}
+
 async function compareRoute(request, env) {
   const u = await currentUser(request, env);
   if (!u) return json({ error: "unauthorized" }, 401);
@@ -557,7 +604,7 @@ export default {
       }
 
       const accountRoutes = {
-        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/admin/users": "GET", "/api/compare": "GET", "/api/admin/demo/seed": "POST", "/api/admin/demo/reset": "POST", "/api/admin/settings": "POST", "/api/state": "PUT", "/api/profile": "PUT",
+        "/api/signup": "POST", "/api/login": "POST", "/api/logout": "POST", "/api/me": "GET", "/api/admin/users": "GET", "/api/compare": "GET", "/api/wrapped": "POST", "/api/admin/demo/seed": "POST", "/api/admin/demo/reset": "POST", "/api/admin/settings": "POST", "/api/state": "PUT", "/api/profile": "PUT",
         "/api/crews": "GET", "/api/crews/view": "GET", "/api/crews/create": "POST", "/api/crews/join": "POST", "/api/crews/leave": "POST", "/api/crews/cheer": "POST", "/api/crews/habit/add": "POST", "/api/crews/habit/remove": "POST",
         "/api/friends": "GET", "/api/friends/lookup": "GET", "/api/friends/profile": "GET", "/api/friends/feed": "GET", "/api/friends/add": "POST", "/api/friends/accept": "POST", "/api/friends/remove": "POST",
       };
@@ -571,6 +618,7 @@ export default {
         if (path === "/api/me") return await me(request, env);
         if (path === "/api/admin/users") return await adminUsers(request, env);
         if (path === "/api/compare") return await compareRoute(request, env);
+        if (path === "/api/wrapped") return await wrappedRoute(request, env);
         if (path.indexOf("/api/admin/") === 0) return await demoAdmin(path, request, env);
         if (path === "/api/profile") return await putProfile(request, env);
         if (path.indexOf("/api/friends") === 0) return await friendsRoute(path, request, env);

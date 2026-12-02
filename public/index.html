@@ -227,6 +227,12 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .wr-slide p{margin:0;font-size:17px;opacity:.92}
 .wr-k{font-size:13px!important;letter-spacing:.1em;text-transform:uppercase;opacity:.8!important}
 .wr-big{font:700 120px var(--display);line-height:1;font-variant-numeric:tabular-nums}
+.wr-note{font-size:12px!important;opacity:.75!important;max-width:280px;margin-top:6px!important}
+.wr-chip{display:inline-block;font:600 14px var(--body);padding:6px 14px;border-radius:99px;background:rgba(255,255,255,.22)}
+.wr-sub{font-size:14px!important;opacity:.8!important}
+.wr-spin{width:38px;height:38px;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:wrspin 1s linear infinite}
+@keyframes wrspin{to{transform:rotate(360deg)}}
+.wr-list small{display:block}
 .wr-days{display:flex;gap:8px;margin-top:8px}
 .wr-days span{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;opacity:.95}
 .wr-days .hd{width:28px;height:28px;border-color:rgba(255,255,255,.55)}
@@ -1720,6 +1726,12 @@ function achievementCard(a, ts){
   if(ts){ c.font = "500 34px " + CF_BODY; c.fillStyle = "rgba(255,255,255,.75)"; c.fillText(new Date(ts).toLocaleDateString(undefined,{month:"long",day:"numeric",year:"numeric"}), 540, y + 30); }
   return b.cv;
 }
+/* The AI headline and top insight go on the Share image. They never name friends, and the crew line is left off. */
+function aiCardText(c, y){
+  c.fillStyle = "#fff"; c.textAlign = "center"; c.font = "700 34px " + CF_BODY;
+  var after = drawLines(c, wrapLines(c, WR.ai.headline, 900, 2), 540, y, 40);
+  if(WR.ai.insight && after + 8 <= 1245){ c.fillStyle = "rgba(255,255,255,.9)"; c.font = "500 28px " + CF_BODY; drawLines(c, wrapLines(c, WR.ai.insight, 900, 1), 540, after + 8, 34); }
+}
 function weekCard(r){
   var b = cardBase(), c = b.c;
   c.textAlign = "center"; c.fillStyle = "#fff"; c.font = "700 96px " + CF_DISP;
@@ -1734,13 +1746,15 @@ function weekCard(r){
     if(d.a){ c.fillStyle = col[d.a]; c.fill(); } else { c.lineWidth = 5; c.strokeStyle = "rgba(255,255,255,.6)"; c.stroke(); }
     c.fillStyle = "rgba(255,255,255,.85)"; c.font = "500 28px " + CF_BODY; c.fillText(d.letter, x, 900);
   });
+  var ai = !!(WR.ai && WR.ai.headline), dy = ai ? 50 : 0;
   var stats3 = [[r.pct + "%", "completion"], [r.daysActive + "/7", "days active"], [String(r.streak), "day streak"]];
   stats3.forEach(function(s, i){
     var x = 240 + i * 300;
-    c.fillStyle = "#fff"; c.font = "700 84px " + CF_DISP; c.fillText(s[0], x, 1060);
-    c.fillStyle = "rgba(255,255,255,.85)"; c.font = "500 32px " + CF_BODY; c.fillText(s[1], x, 1110);
+    c.fillStyle = "#fff"; c.font = "700 84px " + CF_DISP; c.fillText(s[0], x, 1060 - dy);
+    c.fillStyle = "rgba(255,255,255,.85)"; c.font = "500 32px " + CF_BODY; c.fillText(s[1], x, 1110 - dy);
   });
-  if(r.top){ c.fillStyle = "rgba(255,255,255,.9)"; c.font = "500 38px " + CF_BODY; c.fillText(wrapLines(c, "Top goal: " + r.top.name, 900, 1)[0], 540, 1200); }
+  if(ai) aiCardText(c, 1135);
+  else if(r.top){ c.fillStyle = "rgba(255,255,255,.9)"; c.font = "500 38px " + CF_BODY; c.fillText(wrapLines(c, "Top goal: " + r.top.name, 900, 1)[0], 540, 1200); }
   return b.cv;
 }
 function shareCanvas(cv, fname, text){
@@ -1873,12 +1887,14 @@ function monthCard(r){
     c.beginPath(); c.arc(x, y, 24, 0, Math.PI * 2);
     if(d.a){ c.fillStyle = col[d.a]; c.fill(); } else { c.lineWidth = 4; c.strokeStyle = "rgba(255,255,255,.5)"; c.stroke(); }
   });
+  var ai = !!(WR.ai && WR.ai.headline), dy = ai ? 30 : 0;
   [[r.pct + "%", "completion"], [r.daysActive + "/" + r.nDays, "days active"], [String(r.longest), "longest streak"]].forEach(function(s, i){
     var x = 240 + i * 300;
-    c.fillStyle = "#fff"; c.font = "700 78px " + CF_DISP; c.fillText(s[0], x, 1100);
-    c.fillStyle = "rgba(255,255,255,.85)"; c.font = "500 30px " + CF_BODY; c.fillText(s[1], x, 1146);
+    c.fillStyle = "#fff"; c.font = "700 78px " + CF_DISP; c.fillText(s[0], x, 1100 - dy);
+    c.fillStyle = "rgba(255,255,255,.85)"; c.font = "500 30px " + CF_BODY; c.fillText(s[1], x, 1146 - dy);
   });
-  if(r.top){ c.fillStyle = "rgba(255,255,255,.9)"; c.font = "500 36px " + CF_BODY; c.fillText(wrapLines(c, "Top goal: " + r.top.name, 900, 1)[0], 540, 1215); }
+  if(ai) aiCardText(c, 1180);
+  else if(r.top){ c.fillStyle = "rgba(255,255,255,.9)"; c.font = "500 36px " + CF_BODY; c.fillText(wrapLines(c, "Top goal: " + r.top.name, 900, 1)[0], 540, 1215); }
   return b.cv;
 }
 
@@ -1897,17 +1913,77 @@ function weekSlides(r){
   out.push('<h2>Share your week</h2><canvas class="wr-prev" id="wrprev"></canvas><button type="button" class="wr-go" id="wrgo">Share</button>');
   return out;
 }
+/* AI-written pages. If anything fails, the existing pages are shown and nothing says so. */
+var WAI_NOTICE = "Your goals and check-ins are sent to an AI service to write this.";
+function wrCacheKey(kind){ return "anchor-wai-" + USER + "-" + kind + "-" + (kind === "month" ? monthWindow().key : weekWindow().key); }
+function fetchWrappedAI(kind){
+  var key = kind === "month" ? monthWindow().key : weekWindow().key, ck = wrCacheKey(kind);
+  try{ var c = JSON.parse(localStorage.getItem(ck) || "null"); if(c && c.ai && c.ai.headline && c.facts) return Promise.resolve(c); }catch(e){}
+  var timeout = new Promise(function(res){ setTimeout(function(){ res(null); }, 32000); });
+  var run = Promise.all([
+    fetch("/api/friends/feed").then(function(r){ return r.ok ? r.json() : {friends:[]}; }).catch(function(){ return {friends:[]}; }),
+    fetch("/api/compare?demo=1").then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })
+  ]).then(function(x){
+    var facts = reviewFacts(kind, x[0].friends || [], x[1]);
+    return fetch("/api/wrapped", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({kind:kind, key:key, facts:facts})})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        if(!(j && j.headline)) return null;
+        facts.friends = [];                                   // friends' names are not kept on the device
+        var out = {ai:j, facts:facts}; try{ localStorage.setItem(ck, JSON.stringify(out)); }catch(e){} return out;
+      });
+  }).catch(function(){ return null; });
+  return Promise.race([run, timeout]);
+}
+function aiSlides(ai, facts){
+  var k = WR.kind === "month" ? "month" : "week", intro = [], rest = [];
+  var notice = '<p class="wr-note">'+WAI_NOTICE+'</p>';
+  intro.push('<p class="wr-k">Your '+k+' in a sentence</p><h2>'+esc(ai.headline)+'</h2>'+notice);
+  if(!ai.minimal){
+    (ai.goals || []).forEach(function(g){
+      var f = facts.goals.filter(function(x){ return String(x.id) === g.id; })[0]; if(!f) return;
+      rest.push('<p class="wr-k">Where you\'re at</p><h2>'+esc(f.name)+'</h2><p>'+esc(g.blurb)+'</p>' +
+        '<span class="wr-chip">'+(g.on_pace ? "On pace" : "Building momentum")+'</span>' + (f.planDay && f.planDays ? '<p class="wr-sub">Day '+f.planDay+' of '+f.planDays+'</p>' : ''));
+    });
+    if(ai.insight) rest.push('<p class="wr-k">Your pattern</p><h2>'+esc(ai.insight)+'</h2>');
+    if(ai.crew_line) rest.push('<p class="wr-k">You and your crew</p><h2>'+esc(ai.crew_line)+'</h2>');
+    var cl = (ai.compare_lines || []).map(function(c){ return {c:c, f:facts.goals.filter(function(x){ return String(x.id) === c.goal_id; })[0]}; }).filter(function(x){ return x.f && x.f.compare && x.f.compare.available; });
+    if(cl.length){
+      var cats = {}; cl.forEach(function(x){ cats[x.f.compare.category] = 1; });
+      var cat = Object.keys(cats).length === 1 ? Object.keys(cats)[0] : "", sample = cl.some(function(x){ return x.f.compare.sample; });
+      rest.push('<p class="wr-k">Compared with '+(sample ? 'a sample group' : 'people')+' working on '+(cat ? esc(cat) : 'similar goals')+'</p><div class="wr-list">' + cl.map(function(x){
+        return '<div>'+esc(x.f.name)+'<small>'+esc(x.c.line)+'</small><small>'+x.f.compare.cohortSize+(x.f.compare.sample ? ' sample accounts' : ' people')+(x.f.compare.relatedCategories ? ', including related goals' : '')+'</small></div>';
+      }).join("") + '</div>');
+    }
+  }
+  rest.push('<p class="wr-k">Next '+k+'</p><h2>'+esc(ai.next_step)+'</h2>');
+  return {intro:intro, rest:rest};
+}
+function loadingSlide(){ return '<div class="wr-spin"></div><h2>Writing your review...</h2><p>This takes a few seconds.</p>'; }
 function drawWr(){
   var sl = WR.slides, i = WR.i;
   $("wrbars").innerHTML = sl.map(function(_, j){ return '<i class="'+(j <= i ? "on" : "")+'"></i>'; }).join("");
   $("wrslide").innerHTML = sl[i];
-  $("wrshare").classList.toggle("hidden", !WR.r.count);
+  $("wrshare").classList.toggle("hidden", !WR.r.count || !!WR.loading);
   var pv = $("wrprev");
   if(pv){ var cv = WR.kind === "month" ? monthCard(WR.r) : weekCard(WR.r); pv.width = 540; pv.height = 675; pv.getContext("2d").drawImage(cv, 0, 0, 540, 675); }
 }
 function openWrapped(kind){
   WR.kind = kind; WR.r = kind === "month" ? monthReport() : weekReport();
-  WR.slides = kind === "month" ? monthSlides(WR.r) : weekSlides(WR.r); WR.i = 0;
+  WR.slides = kind === "month" ? monthSlides(WR.r) : weekSlides(WR.r); WR.i = 0; WR.ai = null; WR.loading = false;
+  var token = WR.req = (WR.req || 0) + 1;
+  if(USER && WR.r.count){
+    var base = WR.slides; WR.loading = true; WR.slides = [loadingSlide()];
+    fetchWrappedAI(kind).then(function(res){
+      if(WR.req !== token) return;
+      WR.loading = false;
+      if(res && res.ai && res.ai.headline){
+        var ai = res.ai, pages = aiSlides(ai, res.facts);
+        WR.ai = ai; WR.slides = [base[0]].concat(pages.intro, base.slice(1, -1), pages.rest, base.slice(-1));
+      } else WR.slides = base;
+      WR.i = 0; if(!$("wrapped").classList.contains("hidden")) drawWr();
+    });
+  }
   try{ if(kind === "month") localStorage.setItem("anchor-mrseen", monthWindow().key); else localStorage.setItem("anchor-wrseen", weekWindow().key); }catch(e){}
   renderAch(); updateDot();
   $("wrapped").classList.remove("hidden"); drawWr();
@@ -1930,7 +2006,7 @@ $("wrapped").addEventListener("click", function(e){
 $("achcats").addEventListener("click", function(e){ var b = e.target.closest("button[data-share]"); if(b) shareAchievement(b.dataset.share); });
 
 /* Review facts: every number and fact the AI writer is allowed to use. Computed here, never by the AI. */
-function reviewFacts(kind, feed){
+function reviewFacts(kind, feed, cmp){
   var w = kind === "month" ? monthWindow() : weekWindow();
   var sN = w.start, eN = kind === "month" ? w.end : w.sat, nowN = dayNum(today());
   var r = periodReport(sN, eN);
@@ -1955,7 +2031,12 @@ function reviewFacts(kind, feed){
       yes:c.Yes, partly:c.Partly, no:c.No, checkins:es.length, completionPct:es.length ? Math.round(sum / es.length * 100) : 0,
       daysDone:done, scheduledDays:sched, onPace:sched > 0 && done / sched >= 0.6,
       streakNow:run, streakBest:bestStreak(g.id), daysSinceLastCheckin:lastTs === null ? null : Math.max(0, nowN - dayNum(ymd(new Date(lastTs)))),
-      bestWeekday:byDow[bd] ? DOW[bd] : null});
+      bestWeekday:byDow[bd] ? DOW[bd] : null,
+      compare:(function(){
+        var c = cmp && cmp.comparisons ? cmp.comparisons.filter(function(x){ return String(x.goalId) === String(g.id); })[0] : null;
+        if(!c || !c.available) return {available:false};
+        return {available:true, category:c.category, cohortSize:c.cohortSize, medianPct:c.medianPct, yourPct:c.myPct, percentile:c.percentile, weeks:c.weeks, relatedCategories:!!c.widened, sample:!!c.simulated};
+      })()});
   });
   var mine = r.days.filter(function(d){ return counts(d.a); }).length;
   var friends = [];
@@ -1973,9 +2054,9 @@ function reviewFacts(kind, feed){
 }
 function showFacts(kind){
   openQrPanel('<p class="sub">Building facts...</p>');
-  fetch("/api/friends/feed").then(function(r){ return r.ok ? r.json() : {friends:[]}; }).catch(function(){ return {friends:[]}; }).then(function(d){
-    var f = reviewFacts(kind, d.friends || []);
-    openQrPanel('<h1>Facts: '+kind+'</h1><p class="sub">Test view. This is the only data the AI writer will get. Friends appear by first name only.</p><div class="qrrow"><button type="button" class="fbtn alt qb" id="factweek">Week</button><button type="button" class="fbtn alt qb" id="factmonth">Month</button></div><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--card);padding:10px;border-radius:12px;user-select:text;-webkit-user-select:text">'+esc(JSON.stringify(f, null, 1))+'</pre>');
+  Promise.all([fetch("/api/friends/feed").then(function(r){ return r.ok ? r.json() : {friends:[]}; }).catch(function(){ return {friends:[]}; }), fetch("/api/compare?demo=1").then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(x){
+    var d = x[0], f = reviewFacts(kind, d.friends || [], x[1]);
+    openQrPanel('<h1>Facts: '+kind+'</h1><button type="button" class="fbtn alt" id="factregen" data-k="'+kind+'" style="width:100%;margin-bottom:8px">Regenerate AI text for this '+kind+'</button><p class="fmsg" id="factmsg" role="status"></p><p class="sub">Test view. This is the only data the AI writer will get. Friends appear by first name only.</p><div class="qrrow"><button type="button" class="fbtn alt qb" id="factweek">Week</button><button type="button" class="fbtn alt qb" id="factmonth">Month</button></div><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--card);padding:10px;border-radius:12px;user-select:text;-webkit-user-select:text">'+esc(JSON.stringify(f, null, 1))+'</pre>');
   });
 }
 
@@ -2307,6 +2388,17 @@ $("qrback").addEventListener("click", closeQr);
 $("qrbody").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
   if(b.id === "qrdone"){ closeQr(); return; }
+  if(b.id === "factregen"){
+    var k = b.dataset.k, key = k === "month" ? monthWindow().key : weekWindow().key; b.disabled = true; $("factmsg").textContent = "Writing...";
+    Promise.all([fetch("/api/friends/feed").then(function(r){ return r.json(); }), fetch("/api/compare?demo=1").then(function(r){ return r.json(); })]).then(function(x){
+      var facts = reviewFacts(k, x[0].friends || [], x[1]);
+      return fetch("/api/wrapped", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({kind:k, key:key, facts:facts, force:true})}).then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j}; }); });
+    }).then(function(x){
+      try{ localStorage.removeItem(wrCacheKey(k)); }catch(e){}
+      b.disabled = false; $("factmsg").className = "fmsg " + (x.ok ? "ok" : "err"); $("factmsg").textContent = x.ok ? "Done. Open Wrapped to see the new text." : "Failed: " + (x.j.error || "unknown") + (x.j.detail ? " (" + x.j.detail + ")" : "");
+    }).catch(function(){ b.disabled = false; $("factmsg").className = "fmsg err"; $("factmsg").textContent = "Couldn't reach the server."; });
+    return;
+  }
   if(b.id === "factweek"){ showFacts("week"); return; }
   if(b.id === "factmonth"){ showFacts("month"); return; }
   if(b.id === "qradd"){
