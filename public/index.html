@@ -764,6 +764,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
       <div class="qrrow"><button type="button" class="fbtn alt qb" id="myqr">My QR code</button><button type="button" class="fbtn alt qb" id="scanqr">Scan a QR code</button></div>
       <p class="fmsg hidden" id="friendmsg" role="status"></p>
       <div id="friendlists"></div>
+      <button type="button" class="fbtn alt hidden" id="factsbtn" style="width:100%;margin-top:10px">Review facts (owner test)</button>
       <button type="button" class="fbtn alt hidden" id="adminbtn" style="width:100%;margin-top:10px">All users (owner)</button>
     </div>
     <h2>Your proof</h2>
@@ -1030,7 +1031,7 @@ function makePlan(goal, days, partly, extra){
     .then(function(x){
       planning = false;
       if(x.ok && Array.isArray(x.j.steps) && x.j.steps.length){
-        draft = {goal:goal, steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit, proof:extra.proof || null, link:extra.link || null}; showErr("");
+        draft = {goal:goal, why:String(extra.why || "").trim().slice(0, 300), steps:x.j.steps.map(String), partly:partly || "", habit:!!extra.habit, proof:extra.proof || null, link:extra.link || null}; showErr("");
       }else if(x.j && x.j.error === "not_configured"){
         showErr("The plan maker isn't connected yet: the ANTHROPIC_API_KEY secret hasn't been added in Cloudflare. You can write your own daily step for now.");
       }else if(x.j && x.j.error === "unauthorized"){
@@ -1206,8 +1207,8 @@ function viewFriend(u){
 function openAccount(){
   $("apname").value = (S.profile && S.profile.name) || "";
   renderAccount(); friendMsg(""); renderFriends(); loadFriends();
-  $("adminbtn").classList.add("hidden");
-  fetch("/api/admin/users").then(function(r){ if(r.ok) $("adminbtn").classList.remove("hidden"); }).catch(function(){});
+  $("adminbtn").classList.add("hidden"); $("factsbtn").classList.add("hidden");
+  fetch("/api/admin/users").then(function(r){ if(r.ok){ $("adminbtn").classList.remove("hidden"); $("factsbtn").classList.remove("hidden"); } }).catch(function(){});
   $("acctpanel").classList.remove("hidden");
 }
 function closeAccount(){ closeQr(); $("acctpanel").classList.add("hidden"); $("fview").classList.add("hidden"); $("pvpanel").classList.add("hidden"); }
@@ -1341,6 +1342,7 @@ $("draft").addEventListener("click", function(e){
     if(draft.proof) ng2.proof = draft.proof;
     if(draft.link) ng2.links = [draft.link];
     if(draft.partly && draft.partly.trim()) ng2.partly = draft.partly.trim();
+    if(draft.why) ng2.why = draft.why;
     S.goals.push(ng2);
     draft = null; resetWiz(); adding = false; render();
     openVideo(ng2.id, "rec");
@@ -1922,6 +1924,56 @@ $("wrapped").addEventListener("click", function(e){
 });
 $("achcats").addEventListener("click", function(e){ var b = e.target.closest("button[data-share]"); if(b) shareAchievement(b.dataset.share); });
 
+/* Review facts: every number and fact the AI writer is allowed to use. Computed here, never by the AI. */
+function reviewFacts(kind, feed){
+  var w = kind === "month" ? monthWindow() : weekWindow();
+  var sN = w.start, eN = kind === "month" ? w.end : w.sat, nowN = dayNum(today());
+  var r = periodReport(sN, eN);
+  var prev = kind === "month" ? periodReport(w.prevStart, w.prevEnd) : periodReport(sN - 7, sN - 1);
+  var DOW = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  var ents = S.log.filter(function(e){ return e.ts >= w.startMs && e.ts < w.endMs; });
+  var goals = [];
+  S.goals.forEach(function(g){
+    var gs = g.start ? dayNum(g.start) : null, es = ents.filter(function(e){ return e.gid === g.id; });
+    if(gs !== null && gs > eN && !es.length) return;
+    var c = {Yes:0, Partly:0, No:0}, sum = 0, byDow = [0,0,0,0,0,0,0], doneDays = {};
+    es.forEach(function(e){ if(e.answer in c) c[e.answer]++; sum += score(e.answer); if(counts(e.answer)){ var d = new Date(e.ts); doneDays[ymd(d)] = d.getDay(); } });
+    Object.keys(doneDays).forEach(function(k){ byDow[doneDays[k]]++; });
+    var bd = 0; byDow.forEach(function(v, i){ if(v > byDow[bd]) bd = i; });
+    var planLen = g.plan && g.plan.length ? g.plan.length : 0;
+    var firstN = Math.max(sN, gs === null ? sN : gs), lastN = Math.min(eN, planLen && !g.habit && gs !== null ? gs + planLen - 1 : eN);
+    var sched = Math.max(0, lastN - firstN + 1), done = Object.keys(doneDays).length;
+    var m = dayMap(g.id), run = 0, n = eN; if(!counts(m[keyFromNum(n)])) n--; while(counts(m[keyFromNum(n)])){ run++; n--; }
+    var all = S.log.filter(function(e){ return e.gid === g.id; }), lastTs = all.length ? Math.max.apply(null, all.map(function(e){ return e.ts; })) : null;
+    goals.push({id:g.id, name:g.goal, why:g.why || null, partlyMeans:g.partly || null, habit:!!g.habit, verified:!!(g.proof && g.proof.type === "location"),
+      planDay:planLen && gs !== null ? Math.min(planLen, Math.max(1, eN - gs + 1)) : null, planDays:planLen || null,
+      yes:c.Yes, partly:c.Partly, no:c.No, checkins:es.length, completionPct:es.length ? Math.round(sum / es.length * 100) : 0,
+      daysDone:done, scheduledDays:sched, onPace:sched > 0 && done / sched >= 0.6,
+      streakNow:run, streakBest:bestStreak(g.id), daysSinceLastCheckin:lastTs === null ? null : Math.max(0, nowN - dayNum(ymd(new Date(lastTs)))),
+      bestWeekday:byDow[bd] ? DOW[bd] : null});
+  });
+  var mine = r.days.filter(function(d){ return counts(d.a); }).length;
+  var friends = [];
+  (feed || []).forEach(function(f){
+    var fe = (f.log || []).filter(function(e){ return e.ts >= w.startMs && e.ts < w.endMs; });
+    if(!fe.length) return;
+    var s2 = 0, dd = {}; fe.forEach(function(e){ s2 += score(e.answer); if(counts(e.answer)) dd[ymd(new Date(e.ts))] = 1; });
+    var fd = Object.keys(dd).length;
+    friends.push({firstName:String(f.name || f.username).split(" ")[0], completionPct:Math.round(s2 / fe.length * 100), daysDone:fd, yourDaysMinusTheirs:mine - fd});
+  });
+  return {period:kind === "month" ? "month" : "week", label:r.range, days:r.days.length,
+    overall:{completionPct:r.pct, checkins:r.count, daysDone:mine, newAchievements:r.ach.map(function(a){ return a.t; }),
+      previous:{checkins:prev.count, completionPct:prev.pct, daysDone:prev.days.filter(function(d){ return counts(d.a); }).length}},
+    goals:goals, friends:friends};
+}
+function showFacts(kind){
+  openQrPanel('<p class="sub">Building facts...</p>');
+  fetch("/api/friends/feed").then(function(r){ return r.ok ? r.json() : {friends:[]}; }).catch(function(){ return {friends:[]}; }).then(function(d){
+    var f = reviewFacts(kind, d.friends || []);
+    openQrPanel('<h1>Facts: '+kind+'</h1><p class="sub">Test view. This is the only data the AI writer will get. Friends appear by first name only.</p><div class="qrrow"><button type="button" class="fbtn alt qb" id="factweek">Week</button><button type="button" class="fbtn alt qb" id="factmonth">Month</button></div><pre style="white-space:pre-wrap;word-break:break-word;font-size:12px;background:var(--card);padding:10px;border-radius:12px;user-select:text;-webkit-user-select:text">'+esc(JSON.stringify(f, null, 1))+'</pre>');
+  });
+}
+
 /* Crews */
 var CREWS = null, CREWSEL = null, CREWVIEW = null, CREWSTATE = "idle", CREWFORM = false, CREWMSG = {t:"", k:""}, LEAVEARM = false;
 try{ CREWSEL = +localStorage.getItem("anchor-crew") || null; }catch(e){}
@@ -2229,12 +2281,15 @@ $("adminbtn").addEventListener("click", function(){
     }).join(""));
   }).catch(function(){ openQrPanel('<p class="sub">Not available.</p>'); });
 });
+$("factsbtn").addEventListener("click", function(){ showFacts("week"); });
 $("myqr").addEventListener("click", showMyQr);
 $("scanqr").addEventListener("click", startScan);
 $("qrback").addEventListener("click", closeQr);
 $("qrbody").addEventListener("click", function(e){
   var b = e.target.closest("button"); if(!b) return;
   if(b.id === "qrdone"){ closeQr(); return; }
+  if(b.id === "factweek"){ showFacts("week"); return; }
+  if(b.id === "factmonth"){ showFacts("month"); return; }
   if(b.id === "qradd"){
     b.disabled = true;
     fetch("/api/friends/add", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({username:b.dataset.u})})
