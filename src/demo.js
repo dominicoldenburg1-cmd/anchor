@@ -1,5 +1,5 @@
-/* Simulated demo accounts. Every one is is_demo = 1, has a "demo_" username, a random hash nobody
-   knows (so it can never be logged into), and "(Simulated)" in its display name. */
+/* Sample demo accounts. Every one is is_demo = 1, has a "demo_" username and a random hash nobody
+   knows (so it can never be logged into). The app marks them with a "Sample" badge. */
 import { cohortRows, cohortStatements } from "./cohort.js";
 
 const FIRST = ["Maya","Liam","Noor","Mateo","Ava","Jonas","Priya","Ethan","Zara","Lucas","Amara","Owen","Sofia","Kai","Leila","Diego","Ruth","Theo","Imani","Felix","Nina","Caleb","Yuki","Hana","Omar","Elise","Marcus","Tessa","Rohan","Gia","Ben","Camila","Dev","Alma","Jude","Mira","Andre","Ivy","Sam","Lena","Nico","Rosa","Eli","Tara","Arjun","June","Cole","Dina","Remy","Paige","Hugo","Aisha","Wes","Lila","Tomas","Cora","Isaac","Selma","Finn","Anika","Joel","Bea","Rafa","Willa","Dante","Esme","Kofi","Maren","Pablo","Nadia","Reed","Faith","Idris","Clara","Gabe","Sunny","Ravi","Opal","Enzo","Greta","Malik","Poppy","Jacob","Yara","Leo","Vera","Sage","Hiro","Daria","Tobias","Wren","Amir","Lucia","Beau","Talia","Ozzie","Rina","Cyrus","Joy","Milo","Kira","Abel","Neve"];
@@ -85,7 +85,7 @@ export function plan(seed, total) {
   while (styles.length < total) styles.push("regular");
   const people = names.map((first, i) => ({
     i, first, username: "demo_" + first.toLowerCase() + "_" + String(i + 1).padStart(2, "0"),
-    name: first + " " + pick(r, LAST) + ". (Simulated)", style: styles[i], hour: pick(r, TIMES),
+    name: first + " " + pick(r, LAST) + ".", style: styles[i], hour: pick(r, TIMES),
     rate: null, nGoals: wpick(r, [[1, 30], [2, 35], [3, 25], [4, 10]]),
   }));
   const pairs = new Set();
@@ -147,6 +147,8 @@ export async function seedDemo(env, o) {
       .bind(p.username, hex(16), hex(32), now - Math.floor((p.i * 37 % 40 + 1) * 86400000), p.name));
   }
   await run(users);
+  // Re-seeding an older seed: keep names current (no label in the name; the app shows a "Sample" badge).
+  await run(slice.map((p) => env.DB.prepare("UPDATE users SET name = ? WHERE username = ? AND is_demo = 1").bind(p.name, p.username)));
   const idRows = (await env.DB.prepare("SELECT id, username FROM users WHERE is_demo = 1").all()).results || [];
   const idOf = new Map(idRows.map((x) => [x.username, x.id]));
   for (const p of slice) {

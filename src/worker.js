@@ -159,7 +159,7 @@ async function adminUsers(request, env) {
   if (!owner) { const f = await env.DB.prepare("SELECT username FROM users ORDER BY id ASC LIMIT 1").first(); owner = f ? f.username : ""; }
   if (u.username.toLowerCase() !== owner) return json({ error: "forbidden" }, 403);
   const rows = await env.DB.prepare("SELECT u.username, u.name, u.created, u.is_demo, s.updated FROM users u LEFT JOIN states s ON s.user_id = u.id ORDER BY u.created DESC").all();
-  return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, demo: !!r.is_demo, active: r.updated || null })) });
+  return json({ users: (rows.results || []).map(r => ({ username: r.username, name: r.name || "", created: r.created, sample: !!r.is_demo, active: r.updated || null })) });
 }
 
 function secretOk(request, env) {
@@ -248,11 +248,11 @@ async function putProfile(request, env) {
   return json({ ok: true });
 }
 
-function shape(r) { return { username: r.username, name: r.name || "", pic: r.pic || "" }; }
+function shape(r) { return { username: r.username, name: r.name || "", pic: r.pic || "", sample: !!r.demo }; }
 
 async function listFriends(env, me) {
   const res = await env.DB.prepare(
-    "SELECT f.requester AS requester, f.status AS status, u.username AS username, u.name AS name, u.pic AS pic " +
+    "SELECT f.requester AS requester, f.status AS status, u.username AS username, u.name AS name, u.pic AS pic, u.is_demo AS demo " +
     "FROM friends f JOIN users u ON u.id = (CASE WHEN f.requester = ? THEN f.addressee ELSE f.requester END) " +
     "WHERE f.requester = ? OR f.addressee = ?"
   ).bind(me.id, me.id, me.id).all();
@@ -282,27 +282,27 @@ async function friendsRoute(path, request, env) {
 
   if (path === "/api/friends/feed") {
     const res = await env.DB.prepare(
-      "SELECT u.username AS username, u.name AS name, u.pic AS pic, s.json AS json " +
+      "SELECT u.username AS username, u.name AS name, u.pic AS pic, u.is_demo AS demo, s.json AS json " +
       "FROM friends f JOIN users u ON u.id = (CASE WHEN f.requester = ? THEN f.addressee ELSE f.requester END) " +
       "LEFT JOIN states s ON s.user_id = u.id WHERE f.status = 'accepted' AND (f.requester = ? OR f.addressee = ?)"
     ).bind(me.id, me.id, me.id).all();
     const friends = (res.results || []).slice(0, 100).map((r) => {
       const sh = shareState(r.json);
-      return { username: r.username, name: r.name || "", pic: r.pic || "", goals: sh.goals, log: sh.log };
+      return { username: r.username, name: r.name || "", pic: r.pic || "", sample: !!r.demo, goals: sh.goals, log: sh.log };
     });
     return json({ friends });
   }
 
   if (path === "/api/friends/profile") {
     const uname = cleanUsername(new URL(request.url).searchParams.get("username"));
-    const t = uname ? await env.DB.prepare("SELECT id, username, name, pic, created FROM users WHERE username = ?").bind(uname).first() : null;
+    const t = uname ? await env.DB.prepare("SELECT id, username, name, pic, created, is_demo FROM users WHERE username = ?").bind(uname).first() : null;
     const ok = t && await env.DB.prepare(
       "SELECT 1 AS x FROM friends WHERE status = 'accepted' AND ((requester = ? AND addressee = ?) OR (requester = ? AND addressee = ?))"
     ).bind(me.id, t.id, t.id, me.id).first();
     if (!ok) return json({ error: "not_found", message: "You can only view friends' profiles." }, 404);
     const row = await env.DB.prepare("SELECT json FROM states WHERE user_id = ?").bind(t.id).first();
     const sh = shareState(row && row.json), goals = sh.goals, log = sh.log;
-    return json({ username: t.username, name: t.name || "", pic: t.pic || "", created: t.created, goals, log });
+    return json({ username: t.username, name: t.name || "", pic: t.pic || "", sample: !!t.is_demo, created: t.created, goals, log });
   }
 
   let b; try { b = await request.json(); } catch (e) { return json({ error: "bad_request", message: "Something went wrong. Try again." }, 400); }
