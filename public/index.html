@@ -847,6 +847,8 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
         <p class="errtxt hidden" id="autherr" role="alert"></p>
         <button type="submit" id="authgo">Sign in</button>
       </form>
+      <button type="button" class="linkbtn alt" id="guestbtn">Try it as a guest</button>
+      <p class="hint2">Guests see sample goals. Nothing is saved.</p>
     </div>
   </div>
 </div>
@@ -856,6 +858,7 @@ var KEY = "anchor-v4";
 var MAX_GOALS = 3;
 var S = {goals:[], log:[], seenAch:[], profile:{}};   // goal: {id, goal, step}   log: {gid, goal, step, answer, ts}
 var tabNow = "today";
+var GUEST = false;   // guest: sample data, nothing is saved or sent
 var USER = null, LOCKED = true, syncT = null;   // LOCKED: nothing is saved until we know who is using the app
 var flash = null;
 
@@ -874,7 +877,7 @@ function keyFromNum(n){ var d = new Date(n * 86400000); return d.getUTCFullYear(
   S.goals = [{id:uid(), goal:"Read more books", step:"Read 20 pages"}];
 })();
 function save(){
-  if(LOCKED) return;
+  if(LOCKED || GUEST) return;
   try{ localStorage.setItem(USER ? "anchor-u-" + USER : KEY, JSON.stringify(S)); }catch(e){}
   pushState(false);
 }
@@ -2532,6 +2535,15 @@ $("pvback").addEventListener("click", function(){ $("pvpanel").classList.add("hi
 $("acctpanel").addEventListener("click", function(e){ var b = e.target.closest("button[data-pv]"); if(b) openPreview(b.dataset.pv); });
 
 /* Accounts */
+function enterGuest(){
+  var now = Date.now(), day = 86400000, answers = ["Yes","Yes","Partly","Yes","No","Yes","Yes"];
+  var goals = [{id:"guest1", goal:"Read more books", step:"Read 20 pages"}, {id:"guest2", goal:"Get stronger", step:"Do 20 push-ups"}];
+  var log = [];
+  goals.forEach(function(g, n){ for(var i = 7; i >= 1; i--) log.push({gid:g.id, goal:g.goal, step:g.step, answer:answers[(i + n * 2) % answers.length], ts:now - i * day}); });
+  GUEST = true; USER = null;
+  applyState({goals:goals, log:log, profile:{name:"Guest"}});
+  hideAuth(); setTab("today");
+}
 var authMode = "signin";
 function showAuth(){ $("auth").classList.remove("hidden"); LOCKED = true; }
 function hideAuth(){ $("auth").classList.add("hidden"); LOCKED = false; }
@@ -2559,7 +2571,7 @@ function applyState(s){
   slideIdx = null; draft = null; adding = false; manual = false;
 }
 function enterAccount(username, serverState, created, srvName, srvPic){
-  USER = username; CREATED = created || CREATED;
+  GUEST = false; USER = username; CREATED = created || CREATED;
   try{ localStorage.setItem("anchor-lastuser", username); }catch(e){}
   applyState(serverState || readLocal("anchor-u-" + username));
   if(!S.profile) S.profile = {};
@@ -2594,7 +2606,7 @@ function pushState(now){
 }
 function loadMe(){
   return fetch("/api/me").then(function(r){
-    if(r.status === 401){ showAuth(); return; }
+    if(r.status === 401){ if(/[?&]guest\b/.test(location.search)) enterGuest(); else showAuth(); return; }
     if(!r.ok){ USER = null; hideAuth(); return; }          // accounts not set up: use the app without them
     return r.json().then(function(j){ enterAccount(j.username, j.state, j.created, j.name, j.pic); });
   });
@@ -2633,7 +2645,7 @@ $("authform").addEventListener("submit", function(e){
         // first account on this phone keeps whatever was already saved here
         var carried = null;
         try{ if(!localStorage.getItem("anchor-carried")){ carried = readLocal(KEY); localStorage.setItem("anchor-carried", "1"); } }catch(e){}
-        USER = x.j.username; CREATED = Date.now();
+        GUEST = false; USER = x.j.username; CREATED = Date.now();
         try{ localStorage.setItem("anchor-lastuser", USER); }catch(e){}
         applyState(carried); if(!S.profile) S.profile = {}; S.profile.name = nm; hideAuth(); setTab("today"); pushState(true); pushProfile(true);
       }else{
@@ -2642,8 +2654,9 @@ $("authform").addEventListener("submit", function(e){
     })
     .catch(function(){ $("authgo").disabled = false; authErr("Couldn't reach the server. Try again."); });
 });
+$("guestbtn").addEventListener("click", enterGuest);
 $("logout").addEventListener("click", function(){
-  clearTimeout(syncT);
+  clearTimeout(syncT); GUEST = false;
   fetch("/api/logout", {method:"POST"}).catch(function(){}).then(function(){
     USER = null; try{ localStorage.removeItem("anchor-lastuser"); }catch(e){}
     USER = null; CREATED = null; FR = null; FEED = null; CREWS = null; CREWVIEW = null; CREWSEL = null; $("wrapped").classList.add("hidden"); applyState(null); closeAccount(); showAuth(); setAuthMode("signin"); $("authuser").value = ""; render();
