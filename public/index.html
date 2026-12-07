@@ -266,6 +266,21 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
 .addbtn:active{transform:scale(.99)}
 .cmprow{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;font-size:15px}.cmprow input{margin-top:4px}.cmprow small{display:block;color:var(--sub,#6b7280);font-size:12px;margin-top:2px}
 .simtag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#FDE68A;color:#78350F}
+.wrapbtn.sb{background:linear-gradient(160deg,#2f6f5e,#3b8f7a)}
+.sbcard{background:var(--card);border-radius:18px;padding:16px;margin:0 0 14px}
+.sbcard h3{margin:0 0 2px;font:600 17px var(--body);color:var(--ink)}
+.sbcard .sbcat{font-size:13px;color:var(--muted);margin:0 0 10px}
+.sbrank{display:flex;align-items:baseline;gap:8px;margin:4px 0 2px}
+.sbrank b{font:700 40px var(--display);color:var(--ink);line-height:1}
+.sbrank span{font-size:15px;color:var(--muted)}
+.sbrows{display:grid;grid-template-columns:1fr auto auto;gap:4px 14px;font-size:15px;margin:12px 0;color:var(--ink)}
+.sbrows .h{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.sbrows .n{text-align:right;font-variant-numeric:tabular-nums}
+.sbhist{display:flex;align-items:flex-end;gap:3px;height:70px;margin:12px 0 4px}
+.sbhist i{flex:1;background:var(--line);border-radius:4px 4px 0 0;min-height:3px;display:block}
+.sbhist i.me{background:#3b8f7a}
+.sbaxis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.sbnote{font-size:14px;color:var(--ink);margin:12px 0 0;line-height:1.4}
 .qrrow{display:flex;gap:8px;margin:0 0 8px}
 .qb{flex:1;padding:12px 8px}
 .qrbox{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
@@ -646,6 +661,7 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     <p class="eyebrow" id="achsum"></p>
     <h1>Achievements</h1>
     <div class="streakcard" id="streakcard"></div>
+    <button type="button" class="wrapbtn sb" id="sbbtn"><span class="wb-t">Scoreboard</span><span class="wb-s">See how you're doing against people with similar goals</span></button>
     <button type="button" class="wrapbtn" id="wrapbtn"><span class="wb-t">Your week in review</span><span class="wb-s">See your week and share it</span></button>
     <button type="button" class="wrapbtn month last" id="monthbtn"><span class="wb-t">Your month in review</span><span class="wb-s">Drops on the 1st at noon</span></button>
     <div id="achcats"></div>
@@ -738,6 +754,11 @@ li{display:flex;align-items:center;gap:12px;background:var(--card);border-radius
     <div class="wr-bars" id="wrbars"></div>
     <div class="wr-top"><button type="button" class="wr-btn" id="wrshare">Share</button><button type="button" class="wr-btn" id="wrclose" aria-label="Close">&times;</button></div>
     <div class="wr-slide" id="wrslide"></div>
+  </div>
+
+  <div class="acctpanel hidden" id="sbpanel" style="z-index:36" role="dialog" aria-modal="true" aria-label="Scoreboard">
+    <button type="button" class="ap-back" id="sbback">&larr; Back</button>
+    <div id="sbbody"></div>
   </div>
 
   <div class="acctpanel hidden" id="qrpanel" style="z-index:35" role="dialog" aria-modal="true" aria-label="QR code">
@@ -2444,6 +2465,34 @@ $("qrbody").addEventListener("click", function(e){
       }).catch(function(){ b.disabled = false; $("qrmsg").className = "fmsg err"; $("qrmsg").textContent = "Couldn't reach the server. Try again."; });
   }
 });
+
+/* Scoreboard: where you stand among everyone with a similar goal. Only aggregates come from the server. */
+function ordSuffix(n){ var v = n % 100; if(v >= 11 && v <= 13) return n + "th"; return n + (["th","st","nd","rd"][n % 10] || "th"); }
+function openScoreboard(){
+  $("sbpanel").classList.remove("hidden");
+  $("sbbody").innerHTML = '<p class="eyebrow">Scoreboard</p><h1>How you\'re doing</h1><p class="sub">Loading...</p>';
+  fetch("/api/compare?demo=1").then(function(r){ return r.ok ? r.json() : Promise.reject(); }).then(function(j){
+    var cards = j.comparisons.map(function(c){
+      var g = S.goals.filter(function(x){ return String(x.id) === String(c.goalId); })[0]; if(!g) return "";
+      if(!c.available) return '<div class="sbcard"><h3>'+esc(g.goal)+'</h3><p class="sbcat">'+esc(c.category)+'</p><p class="sbnote">Not enough similar goals yet to build a scoreboard. It appears once '+c.minCohort+' people have a goal like this.</p></div>';
+      var mx = Math.max.apply(null, c.hist), bars = c.hist.map(function(v, i){ return '<i class="'+(i === c.myBucket ? "me" : "")+'" style="height:'+Math.max(4, Math.round(v / (mx || 1) * 100))+'%" title="'+v+' in '+(i * 10)+'-'+(i * 10 + 10)+'%"></i>'; }).join("");
+      var who = c.simulated ? "a sample group of " + c.cohortSize : c.cohortSize + " people";
+      var note = c.percentile >= 50 ? "You\'re ahead of about " + c.percentile + "% of them. Keep it rolling." : "You\'re building momentum. A few more check-ins moves you up.";
+      return '<div class="sbcard"><h3>'+esc(g.goal)+(c.simulated ? ' <span class="simtag">Sample group</span>' : '')+'</h3>' +
+        '<p class="sbcat">Compared with '+who+' working on '+esc(c.category)+(c.widened ? ' and related goals' : '')+', first '+c.weeks+' week'+(c.weeks > 1 ? 's' : '')+' of each goal</p>' +
+        '<div class="sbrank"><b>'+ordSuffix(c.daysRank.rank)+'</b><span>of '+c.daysRank.outOf+' by check-in days</span></div>' +
+        '<div class="sbrows"><span class="h"></span><span class="h n">You</span><span class="h n">Typical</span>' +
+          '<span>Completion</span><span class="n"><b>'+c.myPct+'%</b></span><span class="n">'+c.medianPct+'%</span>' +
+          '<span>Check-in days</span><span class="n"><b>'+c.myDays+'</b></span><span class="n">'+c.medianDays+'</span>' +
+          '<span>Top 10% reach</span><span class="n"></span><span class="n">'+c.top10Days+' days</span></div>' +
+        '<div class="sbhist" aria-label="How everyone is doing. Your spot is green.">'+bars+'</div><div class="sbaxis"><span>0% completion</span><span>100%</span></div>' +
+        '<p class="sbnote">'+note+'</p></div>';
+    }).join("");
+    $("sbbody").innerHTML = '<p class="eyebrow">Scoreboard</p><h1>How you\'re doing</h1><p class="sub">Out of everyone with a goal like yours. Names and details of others are never shown.</p>' + (cards || '<p class="sub">Add a goal and check in a few days to see where you stand.</p>');
+  }).catch(function(){ $("sbbody").innerHTML = '<p class="eyebrow">Scoreboard</p><h1>How you\'re doing</h1><p class="sub">Couldn\'t load right now. Try again in a moment.</p>'; });
+}
+$("sbbtn").addEventListener("click", openScoreboard);
+$("sbback").addEventListener("click", function(){ $("sbpanel").classList.add("hidden"); });
 
 /* Previews (mock-ups: nothing here charges money or connects a service) */
 function earnReport(){
